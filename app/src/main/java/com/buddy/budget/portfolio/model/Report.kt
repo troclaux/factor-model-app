@@ -87,7 +87,9 @@ object Report {
         listOfNotNull(result.current, result.hypothetical).forEach { portfolio ->
             section(tr(portfolio.name)) {
                 result.tickers.forEachIndexed { index, ticker ->
-                    appendLine("${ticker.padEnd(width)} ${portfolio.weights[index].percent().padStart(9)}")
+                    append("${ticker.padEnd(width)} ${portfolio.weights[index].percent().padStart(9)}")
+                    portfolio.shares?.let { append(" ${it[index].shareCount().padStart(8)} ${tr("shares")}") }
+                    appendLine()
                 }
                 appendPortfolioStats(portfolio)
                 appendLine(tr("Sharpe gap vs tangency: %s").format("%.4f".format(tangency.sharpeRatio - portfolio.stats.sharpeRatio)))

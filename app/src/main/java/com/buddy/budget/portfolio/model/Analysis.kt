@@ -9,6 +9,8 @@ data class PortfolioSummary(
     val stats: PortfolioStats,
     val marketBeta: Double?,
     val adjustedBeta: Double?,
+    /** Share counts as entered; null when the portfolio was entered as weights. */
+    val shares: Vector? = null,
 )
 
 data class AnalysisResult(
@@ -60,7 +62,21 @@ object Analysis {
     ): AnalysisResult {
         val allReturns = PortfolioMath.simpleReturns(prices)
         val assetReturns = Array(allReturns.size) { row -> DoubleArray(tickers.size) { allReturns[row][it] } }
+        // A sample covariance from T returns has rank at most T - 1, so it cannot be inverted unless T > assets.
+        if (assetReturns.size <= tickers.size) {
+            throw IllegalArgumentException(
+                tr("Only %d returns for %d assets: the covariance matrix needs more returns than assets. Use a longer period or a higher frequency.")
+                    .format(assetReturns.size, tickers.size),
+            )
+        }
         val (expected, cov) = PortfolioMath.estimateParameters(assetReturns, frequency.periodsPerYear)
+        val constantTickers = tickers.filterIndexed { index, _ -> cov[index][index] == 0.0 }
+        if (constantTickers.isNotEmpty()) {
+            throw IllegalArgumentException(
+                tr("No price change in the period for %s, so the covariance matrix cannot be inverted. Remove it or change the period.")
+                    .format(constantTickers.joinToString()),
+            )
+        }
         val lastPrices = prices.last().copyOfRange(0, tickers.size)
         val warnings = mutableListOf<String>()
 
@@ -84,12 +100,13 @@ object Analysis {
         val adjustedBetas = marketBetas?.let { PortfolioMath.bloombergAdjust(it) }
 
         // Portfolio beta is linear in the weights: β_p = Σ wᵢβᵢ.
-        fun summarize(name: String, weights: Vector) = PortfolioSummary(
+        fun summarize(name: String, weights: Vector, shares: Vector? = null) = PortfolioSummary(
             name = name,
             weights = weights,
             stats = PortfolioMath.statistics(weights, expected, cov, riskFreeRate),
             marketBeta = marketBetas?.let { PortfolioMath.dot(weights, it) },
             adjustedBeta = adjustedBetas?.let { PortfolioMath.dot(weights, it) },
+            shares = shares,
         )
 
         fun userPortfolio(name: String, input: PortfolioInput): PortfolioSummary? {
@@ -105,7 +122,7 @@ object Analysis {
                     DoubleArray(values.size) { values[it] / 100.0 }
                 }
             }
-            return summarize(name, weights)
+            return summarize(name, weights, values.takeIf { input.mode == InputMode.SHARES })
         }
 
         tickers.forEachIndexed { index, ticker ->
@@ -150,3 +167,6 @@ object Analysis {
 }
 
 fun Double.percent(digits: Int = 2): String = "%.${digits}f%%".format(this * 100)
+
+/** Share count without decimals unless it is fractional. */
+fun Double.shareCount(): String = if (this % 1.0 == 0.0) "%.0f".format(this) else toString()
