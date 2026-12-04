@@ -13,6 +13,7 @@ import com.buddy.budget.portfolio.model.PortfolioMath
 import com.buddy.budget.portfolio.model.PortfolioSettings
 import com.buddy.budget.portfolio.model.parseNumber
 import com.buddy.budget.portfolio.model.percent
+import com.buddy.budget.portfolio.model.shareCount
 import java.io.File
 import java.time.LocalDate
 import kotlin.math.abs
@@ -160,9 +161,13 @@ class PdfReport(
         section(tr("Weights"))
         val portfolios = listOfNotNull(result.tangency, result.current, result.hypothetical)
         val order = result.tickers.indices.sortedByDescending { result.tangency.weights[it] }
+        // Portfolios entered as share counts get a second column with the counts.
         table(
-            headers = listOf(tr("Asset")) + portfolios.map { tr(it.name) },
-            rows = order.map { index -> listOf(shortTicker(result.tickers[index])) + portfolios.map { it.weights[index].percent(1) } },
+            headers = listOf(tr("Asset")) + portfolios.flatMap { listOfNotNull(tr(it.name), it.shares?.let { tr("Shares") }) },
+            rows = order.map { index ->
+                listOf(shortTicker(result.tickers[index])) +
+                    portfolios.flatMap { listOfNotNull(it.weights[index].percent(1), it.shares?.get(index)?.shareCount()) }
+            },
             highlightColumn = 1,
         )
     }

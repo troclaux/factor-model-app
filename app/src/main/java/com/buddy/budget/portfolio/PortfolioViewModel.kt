@@ -1,6 +1,7 @@
 package com.buddy.budget.portfolio
 
 import android.app.Application
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,6 +31,11 @@ import kotlin.math.roundToLong
 import com.buddy.budget.i18n.tr
 
 class PortfolioViewModel(application: Application) : AndroidViewModel(application) {
+
+    private companion object {
+        /** Filter with `adb logcat -s Portfolio`. */
+        const val TAG = "Portfolio"
+    }
 
     private val repository = SettingsRepository(application)
     private val lastAnalysisRepository = LastAnalysisRepository(File(application.filesDir, "last_analysis.json"))
@@ -72,7 +78,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val restored = runCatching {
             withContext(Dispatchers.Default) { compute(saved.settings, saved.prices, saved.riskFreeRate, saved.riskFreeSource) }
-        }.getOrNull() ?: return@launch
+        }.onFailure { Log.w(TAG, "Could not restore the last analysis", it) }.getOrNull() ?: return@launch
         // A new analysis started meanwhile wins.
         if (result == null) {
             result = restored
@@ -211,6 +217,11 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                     ?: YahooFinance.fetchPrices(fetchTickers, start!!, end!!, current.frequency)
                 cachedPrices = prices
                 cachedKey = key
+                Log.i(
+                    TAG,
+                    "Analyzing ${tickers.size} tickers, ${current.frequency} from $start to $end (exclusive): " +
+                        "${prices.dates.size} price rows ${prices.dates.firstOrNull()} → ${prices.dates.lastOrNull()}, rf=$riskFreeRate",
+                )
                 val riskFreeSource = when {
                     centralBankRate != null -> "${centralBankRate.label}, Banco Central"
                     riskFreeProxy != null -> tr("fetched from %s").format(riskFreeProxy)
@@ -225,6 +236,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 withContext(Dispatchers.IO) { runCatching { lastAnalysisRepository.save(saved) } }
                 selectedTab = 1
             } catch (exception: Exception) {
+                Log.e(TAG, "Analysis failed: tickers=$tickers, frequency=${current.frequency}, period=$start → $end (exclusive)", exception)
                 error = exception.message ?: tr("Analysis failed")
             } finally {
                 loading = false
