@@ -6,6 +6,7 @@ import com.buddy.budget.portfolio.model.Glossary
 import com.buddy.budget.portfolio.model.InputMode
 import com.buddy.budget.portfolio.model.LookbackUnit
 import com.buddy.budget.portfolio.model.PeriodMode
+import com.buddy.budget.portfolio.model.Strategy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,7 +29,8 @@ class TranslationTest {
                 conditionalCall.findAll(source).flatMap { sequenceOf(it.groupValues[1], it.groupValues[2]) }
         }.map { it.replace("\\\"", "\"").replace("\\\\", "\\").replace("\\n", "\n") }
         val enumLabels = Category.entries.map { it.englishLabel } + LookbackUnit.entries.map { it.englishLabel } +
-            Frequency.entries.map { it.englishLabel } + PeriodMode.entries.map { it.englishLabel } + InputMode.entries.map { it.englishLabel }
+            Frequency.entries.map { it.englishLabel } + PeriodMode.entries.map { it.englishLabel } + InputMode.entries.map { it.englishLabel } +
+            Strategy.entries.map { it.englishLabel }
         return (fromCalls + enumLabels).toSet()
     }
 

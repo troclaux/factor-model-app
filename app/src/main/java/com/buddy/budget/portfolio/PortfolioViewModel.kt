@@ -16,9 +16,12 @@ import com.buddy.budget.portfolio.data.SettingsRepository
 import com.buddy.budget.portfolio.data.YahooFinance
 import com.buddy.budget.portfolio.model.Analysis
 import com.buddy.budget.portfolio.model.AnalysisResult
+import com.buddy.budget.portfolio.model.FactorBacktest
+import com.buddy.budget.portfolio.model.FactorComparison
 import com.buddy.budget.portfolio.model.FactorDebug
 import com.buddy.budget.portfolio.model.FactorModel
 import com.buddy.budget.portfolio.model.FactorPlan
+import com.buddy.budget.portfolio.model.FactorRecord
 import com.buddy.budget.portfolio.model.Frequency
 import com.buddy.budget.portfolio.model.InputMode
 import com.buddy.budget.portfolio.model.PeriodMode
@@ -74,6 +77,10 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     var calculatingFactors by mutableStateOf(false)
         private set
     var factorDebug by mutableStateOf<FactorDebug?>(null)
+        private set
+    var factorComparison by mutableStateOf<FactorComparison?>(null)
+        private set
+    var comparingFactors by mutableStateOf(false)
         private set
     /** The holdings and amount the shown factor result was calculated with. */
     private var factorInputs by mutableStateOf<Pair<Map<String, Double>, Double?>?>(null)
@@ -360,5 +367,62 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshFactorsIfFromEarlierDay() {
         val plannedAt = factorPlannedAt ?: return
         if (!calculatingFactors && plannedAt.toLocalDate() != LocalDate.now()) calculateFactors()
+    }
+
+    /** Saves the shown plan's buys, with the shares you actually bought, so they can be compared later. */
+    fun recordFactorOrders(sharesBought: Map<String, Int>) {
+        val plan = factorPlan ?: return
+        val prices = plan.stocks.associate { it.ticker to it.price }
+        val bought = sharesBought.filterValues { it > 0 }
+        val record = FactorRecord(
+            date = (factorPlannedAt ?: LocalDateTime.now()).toLocalDate().toString(),
+            investment = plan.investment,
+            shares = bought,
+            spent = bought.mapValues { (ticker, shares) -> shares * (prices[ticker] ?: 0.0) },
+            weightsBefore = plan.stocks.filter { it.price != null }.associate { it.ticker to it.currentWeight },
+        )
+        Log.i(TAG, "Factors: recorded $record")
+        update { it.copy(factorRecords = it.factorRecords + record) }
+        factorComparison = null
+    }
+
+    fun deleteFactorRecord(record: FactorRecord) {
+        update { it.copy(factorRecords = it.factorRecords - record) }
+        factorComparison = null
+    }
+
+    /** Values the recorded buys today against the Ibovespa, an equal split and a split by holdings. */
+    fun compareFactorRecords() {
+        val records = settings.factorRecords
+        if (records.isEmpty()) return
+        comparingFactors = true
+        error = null
+        viewModelScope.launch {
+            try {
+                val tickers = records.flatMap { it.spent.keys + it.weightsBefore.keys }.toSet() + FactorBacktest.INDEX
+                // A week before the first record, so its date has a close at or before it.
+                val start = records.minOf { LocalDate.parse(it.date) }.minusDays(7)
+                val end = LocalDate.now().plusDays(1)
+                val series = coroutineScope {
+                    tickers.map { ticker ->
+                        async {
+                            ticker to runCatching { YahooFinance.fetchPrices(listOf(ticker), start, end, Frequency.DAILY) }
+                                .onFailure { Log.w(TAG, "Factors: no prices for $ticker to compare", it) }
+                                .getOrNull()?.let { table -> table.dates.zip(table.prices.map { row -> row[0] }) }
+                        }
+                    }.awaitAll()
+                }.mapNotNull { (ticker, closes) -> closes?.let { ticker to it } }.toMap()
+                val comparison = FactorBacktest.compare(records) { ticker, date ->
+                    series[ticker]?.let { closes -> FactorBacktest.closeOn(closes, date)?.let { closes.last().second / it } }
+                }
+                Log.i(TAG, "Factors: comparison $comparison")
+                factorComparison = comparison
+            } catch (exception: Exception) {
+                Log.e(TAG, "Factor comparison failed", exception)
+                error = exception.message ?: tr("Calculation failed")
+            } finally {
+                comparingFactors = false
+            }
+        }
     }
 }

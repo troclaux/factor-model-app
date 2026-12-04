@@ -1,0 +1,80 @@
+package com.buddy.budget.portfolio.model
+
+import com.buddy.budget.i18n.tr
+import java.time.LocalDate
+
+/** One month's factor buys that you confirmed you placed, kept to compare later against simple alternatives. */
+data class FactorRecord(
+    /** ISO date (yyyy-MM-dd) of the buys. */
+    val date: String = "",
+    val investment: Double = 0.0,
+    /** Shares bought by ticker. */
+    val shares: Map<String, Int> = emptyMap(),
+    /** Money spent by ticker (shares × price). */
+    val spent: Map<String, Double> = emptyMap(),
+    /** Each held stock's weight before the buys, for the proportional alternative. */
+    val weightsBefore: Map<String, Double> = emptyMap(),
+) {
+    val totalSpent: Double get() = spent.values.sum()
+}
+
+/** What the same monthly money would be worth today under each way of investing it. */
+enum class Strategy(val englishLabel: String) {
+    ACTUAL("Your factor buys"),
+    INDEX("Ibovespa"),
+    EQUAL("Equal split"),
+    PROPORTIONAL("Proportional to holdings");
+
+    /** The label in the app's language. */
+    val label: String get() = tr(englishLabel)
+}
+
+data class StrategyResult(val strategy: Strategy, val invested: Double, val value: Double) {
+    val gain: Double get() = if (invested > 0) value / invested - 1 else 0.0
+}
+
+data class FactorComparison(
+    val results: List<StrategyResult>,
+    /** Tickers without prices, counted as cash (no gain or loss). */
+    val missing: Set<String>,
+)
+
+object FactorBacktest {
+
+    const val INDEX = "^BVSP"
+
+    /**
+     * Values every record's money today under each strategy. [growth] is the adjusted close today divided by the
+     * adjusted close on the record's date (so dividends count), or null when unknown. Your actual buys keep
+     * the money they didn't spend as cash; the alternatives invest all of it, in fractions of shares.
+     */
+    fun compare(records: List<FactorRecord>, growth: (ticker: String, date: LocalDate) -> Double?): FactorComparison {
+        val missing = mutableSetOf<String>()
+        fun valueOf(amounts: Map<String, Double>, date: LocalDate) = amounts.entries.sumOf { (ticker, amount) ->
+            amount * (growth(ticker, date) ?: 1.0.also { missing += ticker })
+        }
+        val results = Strategy.entries.map { strategy ->
+            val value = records.sumOf { record ->
+                val date = LocalDate.parse(record.date)
+                val cash = record.investment - record.totalSpent
+                when (strategy) {
+                    Strategy.ACTUAL -> valueOf(record.spent, date) + cash
+                    Strategy.INDEX -> valueOf(mapOf(INDEX to record.investment), date)
+                    Strategy.EQUAL -> valueOf(record.weightsBefore.keys.associateWith { record.investment / record.weightsBefore.size }, date)
+                    Strategy.PROPORTIONAL -> {
+                        val total = record.weightsBefore.values.sum()
+                        // With nothing held yet, proportional has nothing to follow: split equally.
+                        val weights = if (total > 0) record.weightsBefore.mapValues { it.value / total } else record.weightsBefore.mapValues { 1.0 / record.weightsBefore.size }
+                        valueOf(weights.mapValues { it.value * record.investment }, date)
+                    }
+                }
+            }
+            StrategyResult(strategy, records.sumOf { it.investment }, value)
+        }
+        return FactorComparison(results, missing)
+    }
+
+    /** The adjusted close on [date], or the last one before it; the first close when the series starts later. */
+    fun closeOn(series: List<Pair<LocalDate, Double>>, date: LocalDate): Double? =
+        series.lastOrNull { it.first <= date }?.second ?: series.firstOrNull()?.second
+}
