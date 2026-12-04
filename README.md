@@ -3,7 +3,7 @@
 Android app to plan how much to invest each month and where to put it. Two tabs:
 
 - **Budget**: loads your recurring expenses, lets you adjust amounts, and instantly shows how much you have free to spend.
-- **Portfolio**: CAPM / mean-variance analysis (port of the `capm` CLI). Finds the tangency portfolio for your tickers and shows where your own portfolio sits.
+- **Portfolio**: CAPM / mean-variance analysis (port of the `capm` CLI). Finds the tangency portfolio for your tickers and shows where your own portfolio sits. Its Factors tab turns each month's investment into buy orders for the stocks you hold, following factor-based investing.
 
 ## Budget features
 
@@ -48,6 +48,24 @@ The math lives in `app/src/main/java/com/buddy/budget/portfolio/model/PortfolioM
 ```bash
 ./gradlew testDebugUnitTest
 ```
+
+## Factors features
+
+The Factors tab of Portfolio applies the factor investing approach of *Your Complete Guide to Factor-Based Investing: The Way Smart Money Invests Today* (Andrew L. Berkin and Larry E. Swedroe, BAM ALLIANCE Press, 2016) to the B3 stocks you already hold:
+
+- Type how much you want to invest this month and tap Calculate orders: it lists how many whole shares of each stock to buy, what is spent and what is left over. It never sells and never suggests stocks you don't hold
+- Holdings are the share counts in "My portfolio" on Setup (typed or imported from Open Finance)
+- Each stock is scored from 0 to 1 against every liquid B3 stock (at least R$ 1 million traded a day) on the factors the book keeps for stocks, each measured more than one way:
+  - value: earnings yield, book-to-price and EBIT/EV
+  - profitability/quality: gross profit / assets, ROE, ROIC and low net debt / equity
+  - size: smaller market cap scores higher
+  - momentum: 1 if the stock's return from 12 months ago to last month beat the Ibovespa's, else 0
+- Target weights are proportional to the average score. Stocks losing money, with negative equity, or not listed by Fundamentus (ETFs, FIIs) get no new money
+- The money buys one share at a time of the stock furthest below its target, so the portfolio is rebalanced without selling
+- Ratios come from one request to [Fundamentus](https://www.fundamentus.com.br/resultado.php); momentum uses Yahoo Finance monthly closes. Fundamentus is an unofficial page: if it changes, the tab shows which column is missing
+- Data is always downloaded fresh (no caches). Order prices are Yahoo Finance's latest price, falling back to Fundamentus' previous close. A result from an earlier day is recalculated when the tab opens, and a result whose holdings or amount changed is flagged
+- Share PDF report, Copy report and Share give the orders, scores, the ratios behind them, weights, allocation pies before and after, and notes. The Debug card shows download timings and failed tickers, and copies every number the calculation used (month-end closes, target values and gaps, raw Fundamentus rows); the steps are also logged under the `Portfolio` tag in logcat
+- Fundamentus was checked against CVM filings (ITR of 30/09/2026) for ten large stocks: equity, gross margin and ROE match. Its share counts include treasury shares and can lag cancellations, so market cap and P/VP can be a few percent high (e.g. VALE3); bank equity is the parent company's
 
 ## Backup
 
