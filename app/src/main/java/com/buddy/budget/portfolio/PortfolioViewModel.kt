@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.buddy.budget.portfolio.data.BancoCentral
+import com.buddy.budget.portfolio.data.Fundamentus
 import com.buddy.budget.portfolio.data.LastAnalysisRepository
 import com.buddy.budget.portfolio.data.Pluggy
 import com.buddy.budget.portfolio.data.PriceTable
@@ -15,6 +16,10 @@ import com.buddy.budget.portfolio.data.SettingsRepository
 import com.buddy.budget.portfolio.data.YahooFinance
 import com.buddy.budget.portfolio.model.Analysis
 import com.buddy.budget.portfolio.model.AnalysisResult
+import com.buddy.budget.portfolio.model.FactorDebug
+import com.buddy.budget.portfolio.model.FactorModel
+import com.buddy.budget.portfolio.model.FactorPlan
+import com.buddy.budget.portfolio.model.Frequency
 import com.buddy.budget.portfolio.model.InputMode
 import com.buddy.budget.portfolio.model.PeriodMode
 import com.buddy.budget.portfolio.model.PortfolioInput
@@ -22,6 +27,9 @@ import com.buddy.budget.portfolio.model.PortfolioSettings
 import com.buddy.budget.portfolio.model.parseDate
 import com.buddy.budget.portfolio.model.parseNumber
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -35,6 +43,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     private companion object {
         /** Filter with `adb logcat -s Portfolio`. */
         const val TAG = "Portfolio"
+        const val IBOVESPA = "^BVSP"
     }
 
     private val repository = SettingsRepository(application)
@@ -58,6 +67,16 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     var importing by mutableStateOf(false)
         private set
     var selectedTab by mutableStateOf(0)
+    var factorPlan by mutableStateOf<FactorPlan?>(null)
+        private set
+    var factorPlannedAt by mutableStateOf<LocalDateTime?>(null)
+        private set
+    var calculatingFactors by mutableStateOf(false)
+        private set
+    var factorDebug by mutableStateOf<FactorDebug?>(null)
+        private set
+    /** The holdings and amount the shown factor result was calculated with. */
+    private var factorInputs by mutableStateOf<Pair<Map<String, Double>, Double?>?>(null)
 
     /** Prices are only re-downloaded when the tickers, window or frequency change. */
     private var cachedKey: String? = null
@@ -242,5 +261,104 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 loading = false
             }
         }
+    }
+
+    /** Scores the stocks you hold on the book's factors and splits this month's money into whole shares to buy. */
+    fun calculateFactors() {
+        val current = settings
+        val investment = parseNumber(current.monthlyInvestment)
+        val holdings = factorHoldings(current)
+        val validation = when {
+            investment == null || investment <= 0 -> tr("Enter how much to invest this month.")
+            current.current.mode != InputMode.SHARES -> tr("Enter My portfolio as share counts on Setup.")
+            holdings.isEmpty() -> tr("Enter the shares you hold in My portfolio on Setup, or import them.")
+            else -> null
+        }
+        if (validation != null) {
+            error = validation
+            return
+        }
+
+        calculatingFactors = true
+        error = null
+        viewModelScope.launch {
+            try {
+                val fundamentusStart = System.currentTimeMillis()
+                val market = Fundamentus.fetch()
+                val fundamentusMillis = System.currentTimeMillis() - fundamentusStart
+                Log.i(TAG, "Factors: Fundamentus returned ${market.size} rows in $fundamentusMillis ms")
+
+                // Month-end closes from 13 months back; the last row is the latest close.
+                val start = LocalDate.now().withDayOfMonth(1).minusMonths(13)
+                val end = LocalDate.now().plusDays(1)
+                val yahooStart = System.currentTimeMillis()
+                // One request per ticker so a ticker Yahoo doesn't know only loses its momentum score.
+                val fetched = coroutineScope {
+                    (holdings.keys + IBOVESPA).map { ticker ->
+                        async { ticker to runCatching { YahooFinance.fetchPrices(listOf(ticker), start, end, Frequency.MONTHLY) } }
+                    }.awaitAll()
+                }
+                val yahooMillis = System.currentTimeMillis() - yahooStart
+                val closes = fetched.mapNotNull { (ticker, outcome) ->
+                    outcome.getOrNull()?.let { table -> ticker to table.dates.zip(table.prices.map { row -> row[0] }) }
+                }.toMap()
+                val priceErrors = fetched.mapNotNull { (ticker, outcome) ->
+                    outcome.exceptionOrNull()?.let { exception ->
+                        Log.w(TAG, "Factors: no prices for $ticker", exception)
+                        ticker to (exception.message ?: exception.javaClass.simpleName)
+                    }
+                }.toMap()
+                val momentum = closes.mapNotNull { (ticker, series) ->
+                    FactorModel.momentum12to1(series.map { it.second })?.let { ticker to it }
+                }.toMap()
+                Log.i(TAG, "Factors: Yahoo closes for ${closes.size} tickers in $yahooMillis ms, momentum $momentum, failed ${priceErrors.keys}")
+
+                val plan = withContext(Dispatchers.Default) {
+                    FactorModel.plan(
+                        holdings = holdings,
+                        market = market,
+                        momentum = momentum - IBOVESPA,
+                        indexMomentum = momentum[IBOVESPA],
+                        latestPrices = closes.mapValues { (_, series) -> series.last().second },
+                        investment = investment!!,
+                    )
+                }
+                plan.stocks.forEach { stock ->
+                    Log.i(
+                        TAG,
+                        "Factors: ${stock.ticker} ${stock.status} scores=${stock.scores} price=${stock.price} " +
+                            "weight ${stock.currentWeight} -> target ${stock.targetWeight}, buy ${stock.sharesToBuy}",
+                    )
+                }
+                Log.i(TAG, "Factors: spent ${plan.spent} of ${plan.investment} against ${plan.marketSize} liquid stocks")
+                factorPlannedAt = LocalDateTime.now().withNano(0)
+                factorPlan = plan
+                factorDebug = FactorDebug(factorPlannedAt!!, market.size, fundamentusMillis, yahooMillis, closes, priceErrors)
+                factorInputs = holdings to investment
+            } catch (exception: Exception) {
+                Log.e(TAG, "Factor calculation failed: holdings=${holdings.keys}, investment=$investment", exception)
+                error = exception.message ?: tr("Calculation failed")
+            } finally {
+                calculatingFactors = false
+            }
+        }
+    }
+
+    /** Share counts above zero from My portfolio. */
+    private fun factorHoldings(settings: PortfolioSettings) =
+        settings.current.values.mapValues { (_, text) -> parseNumber(text) ?: 0.0 }.filterValues { it > 0 }
+
+    /** Whether the shown factor result came from an earlier day or from different holdings or amount. */
+    val factorPlanOutdated: Boolean
+        get() {
+            val plannedAt = factorPlannedAt ?: return false
+            return plannedAt.toLocalDate() != LocalDate.now() ||
+                factorInputs != (factorHoldings(settings) to parseNumber(settings.monthlyInvestment))
+        }
+
+    /** Recalculates when the result is from an earlier day, so the tab never shows old market data. */
+    fun refreshFactorsIfFromEarlierDay() {
+        val plannedAt = factorPlannedAt ?: return
+        if (!calculatingFactors && plannedAt.toLocalDate() != LocalDate.now()) calculateFactors()
     }
 }

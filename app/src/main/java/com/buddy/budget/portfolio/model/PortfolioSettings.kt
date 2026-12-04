@@ -73,6 +73,8 @@ data class PortfolioSettings(
     val pluggyClientId: String = "",
     val pluggyClientSecret: String = "",
     val pluggyItemIds: String = "",
+    /** This month's amount for the Factors tab, as typed. */
+    val monthlyInvestment: String = "",
 )
 
 fun parseNumber(text: String): Double? = text.trim().replace(",", ".").toDoubleOrNull()

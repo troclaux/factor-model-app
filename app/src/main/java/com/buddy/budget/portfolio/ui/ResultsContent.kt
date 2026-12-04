@@ -247,7 +247,9 @@ private fun ChartCard(title: String, fileName: String, content: @Composable (Mod
 
 /** Explanations of every parameter and metric, collapsed by default. */
 @Composable
-private fun GlossaryCard() {
+internal fun GlossaryCard(
+    sections: List<Pair<String, List<Glossary.Entry>>> = listOf(tr("Parameters") to Glossary.parameters, tr("Metrics") to Glossary.metrics),
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -256,7 +258,7 @@ private fun GlossaryCard() {
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = tr(if (expanded) "Collapse" else "Expand"))
             }
             if (expanded) {
-                listOf(tr("Parameters") to Glossary.parameters, tr("Metrics") to Glossary.metrics).forEach { (title, entries) ->
+                sections.forEach { (title, entries) ->
                     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     entries.forEach { entry ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -337,7 +339,7 @@ private fun LegendItem(color: Color, label: String) {
 
 /** A simple table row: first cell takes the remaining width, the rest are right-aligned numbers. */
 @Composable
-private fun TableRow(cells: List<String>, header: Boolean = false, firstWeight: Float = 1.4f) {
+internal fun TableRow(cells: List<String>, header: Boolean = false, firstWeight: Float = 1.4f) {
     val style = if (header) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall
     val color = if (header) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
@@ -525,7 +527,7 @@ private fun AllocationCard(viewModel: PortfolioViewModel, result: AnalysisResult
     }
 }
 
-private fun money(value: Double) = "%,.2f".format(value)
+internal fun money(value: Double) = "%,.2f".format(value)
 
 @Composable
 private fun DataCard(result: AnalysisResult) {
