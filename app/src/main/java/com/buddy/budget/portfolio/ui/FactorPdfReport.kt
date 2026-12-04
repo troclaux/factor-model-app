@@ -1,0 +1,184 @@
+package com.buddy.budget.portfolio.ui
+
+import android.content.Context
+import com.buddy.budget.i18n.tr
+import com.buddy.budget.pdf.PdfWriter
+import com.buddy.budget.portfolio.model.FactorPlan
+import com.buddy.budget.portfolio.model.FactorReport
+import com.buddy.budget.portfolio.model.Glossary
+import com.buddy.budget.portfolio.model.percent
+import com.buddy.budget.portfolio.model.shareCount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDateTime
+
+/** The Factors tab's result as a styled A4 PDF: orders, scores, the ratios behind them, weights and allocation pies. */
+class FactorPdfReport(
+    context: Context,
+    private val plan: FactorPlan,
+    private val calculatedAt: LocalDateTime,
+) : PdfWriter(context, tr("Buddy · Factor orders")) {
+
+    fun writeTo(file: File) {
+        startPage()
+        header(
+            tr("Factor orders"),
+            tr("Calculated on %s at %s with Fundamentus data, against %d liquid B3 stocks.")
+                .format(calculatedAt.toLocalDate(), calculatedAt.toLocalTime(), plan.marketSize),
+        )
+        summary()
+        orders()
+        scores()
+        ratios()
+        weights()
+        allocationPies()
+        notes()
+        bookNote()
+        glossary()
+        finish(file)
+    }
+
+    private fun summary() {
+        section(tr("This month"))
+        statTiles(
+            listOf(
+                tr("This month's money") to money(plan.investment),
+                tr("Spent") to money(plan.spent),
+                tr("Left over") to money(plan.leftover),
+                tr("Portfolio before") to money(plan.currentValue),
+                tr("Portfolio after") to money(plan.valueAfter),
+                tr("Ibovespa 12-1 return") to (plan.indexMomentum?.percent(1) ?: "–"),
+            ),
+        )
+    }
+
+    private fun orders() {
+        section(tr("Buy this month"))
+        val orders = plan.stocks.filter { it.sharesToBuy > 0 }
+        if (orders.isEmpty()) {
+            paragraph(tr("Nothing to buy: the amount doesn't cover one share of a stock below its target."), color = TEXT)
+            return
+        }
+        table(
+            headers = listOf(tr("Asset"), tr("Shares"), tr("Price"), tr("Cost")),
+            rows = orders.map { listOf(shortTicker(it.ticker), it.sharesToBuy.toString(), money(it.price ?: 0.0), money(it.cost)) } +
+                listOf(listOf(tr("Total"), orders.sumOf { it.sharesToBuy }.toString(), "", money(plan.spent))),
+            highlightColumn = 1,
+        )
+    }
+
+    private fun scores() {
+        section(tr("Scores (0 to 1 against the liquid B3 market)"))
+        paragraph(tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (beat the Ibovespa)."))
+        table(
+            headers = listOf(tr("Asset"), tr("Score"), "V", "P", "S", "M", tr("Status")),
+            rows = plan.stocks.map { stock ->
+                val scores = stock.scores
+                listOf(shortTicker(stock.ticker)) +
+                    listOf(scores?.composite, scores?.value, scores?.profitability, scores?.size, scores?.momentum).map { FactorReport.score(it).trim() } +
+                    FactorReport.statusLabel(stock.status)
+            },
+            highlightColumn = 1,
+        )
+    }
+
+    private fun ratios() {
+        section(tr("Ratios behind the scores"))
+        table(
+            headers = listOf(tr("Asset"), "E/P", "B/P", "EBIT/EV", tr("Mkt cap (R$ bn)"), "12-1"),
+            rows = plan.stocks.map { stock ->
+                val ratios = stock.fundamentals
+                listOf(
+                    shortTicker(stock.ticker),
+                    ratio(ratios?.earningsYield),
+                    ratio(ratios?.bookToPrice),
+                    ratio(ratios?.ebitToEv),
+                    ratios?.marketCap?.let { "%,.1f".format(it / 1e9) } ?: "–",
+                    ratio(stock.momentumReturn),
+                )
+            },
+        )
+        cursor += 8f
+        table(
+            headers = listOf(tr("Asset"), "GP/A", "ROE", "ROIC", tr("Net debt / equity"), tr("Liquidity (R$ m/day)")),
+            rows = plan.stocks.map { stock ->
+                val ratios = stock.fundamentals
+                listOf(
+                    shortTicker(stock.ticker),
+                    ratio(ratios?.grossProfitToAssets),
+                    ratio(ratios?.roe),
+                    ratio(ratios?.roic),
+                    ratios?.netDebtToEquity?.let { "%.2f".format(it) } ?: "–",
+                    ratios?.liquidity?.let { "%,.1f".format(it / 1e6) } ?: "–",
+                )
+            },
+        )
+    }
+
+    private fun weights() {
+        section(tr("Weights"))
+        table(
+            headers = listOf(tr("Asset"), tr("Held"), tr("Value"), tr("Now"), tr("Target"), tr("After")),
+            rows = plan.stocks.map { stock ->
+                listOf(
+                    shortTicker(stock.ticker),
+                    stock.sharesHeld.shareCount(),
+                    money(stock.sharesHeld * (stock.price ?: 0.0)),
+                    stock.currentWeight.percent(1),
+                    stock.targetWeight.percent(1),
+                    stock.weightAfter.percent(1),
+                )
+            },
+            highlightColumn = 4,
+        )
+    }
+
+    /** Value by stock before and after the orders; a stock keeps its color in both pies. */
+    private fun allocationPies() {
+        section(tr("Allocation by value"))
+        val colors = plan.stocks.withIndex().associate { (index, stock) -> shortTicker(stock.ticker) to pieColor(index) }
+        listOf(
+            tr("Now") to plan.stocks.map { shortTicker(it.ticker) to it.currentWeight },
+            tr("After this month's orders") to plan.stocks.map { shortTicker(it.ticker) to it.weightAfter },
+        ).forEach { (title, slices) ->
+            paragraph(title, size = 11f, color = TEXT, bold = true)
+            pie(slices) { label -> colors.getValue(label) }
+        }
+    }
+
+    private fun notes() {
+        val notes = FactorReport.notes(plan)
+        if (notes.isEmpty()) return
+        section(tr("Notes"))
+        notes.forEach { paragraph("•  $it", color = ERROR) }
+    }
+
+    private fun bookNote() {
+        section(tr("How this follows the book"))
+        (bookPoints() + FactorReport.dataNotes()).forEach { paragraph("•  $it", color = TEXT) }
+    }
+
+    private fun glossary() {
+        section(tr("What these numbers mean"))
+        Glossary.factors.forEach { entry ->
+            val term = staticLayout(entry.term, textPaint(9.5f, TEXT, bold = true), CONTENT_WIDTH)
+            val explanation = staticLayout(entry.explanation, textPaint(9f, MUTED), CONTENT_WIDTH)
+            // Keep each term with its explanation on the same page.
+            ensure((term.height + explanation.height + 10).toFloat())
+            drawLayout(term, MARGIN, cursor)
+            cursor += term.height + 2f
+            drawLayout(explanation, MARGIN, cursor)
+            cursor += explanation.height + 8f
+        }
+    }
+
+    private fun ratio(value: Double?) = value?.percent(1) ?: "–"
+}
+
+/** Writes the factor PDF off the main thread, then shares it. */
+suspend fun shareFactorPdf(context: Context, plan: FactorPlan, calculatedAt: LocalDateTime) {
+    val file = sharedFile(context, "factor_orders_${calculatedAt.toLocalDate()}.pdf")
+    withContext(Dispatchers.Default) { FactorPdfReport(context, plan, calculatedAt).writeTo(file) }
+    shareFile(context, file, "application/pdf", tr("Share PDF report"))
+}

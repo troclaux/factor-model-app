@@ -71,6 +71,8 @@ object YahooFinance {
         )
         val connection = url.openConnection() as HttpURLConnection
         connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+        connection.useCaches = false
+        connection.setRequestProperty("Cache-Control", "no-cache")
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
         val body = try {

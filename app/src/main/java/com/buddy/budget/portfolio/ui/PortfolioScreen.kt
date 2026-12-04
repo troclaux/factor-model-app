@@ -115,6 +115,7 @@ fun PortfolioScreen(viewModel: PortfolioViewModel) {
                 PrimaryTabRow(selectedTabIndex = viewModel.selectedTab) {
                     Tab(selected = viewModel.selectedTab == 0, onClick = { viewModel.selectedTab = 0 }, text = { Text(tr("Setup")) })
                     Tab(selected = viewModel.selectedTab == 1, onClick = { viewModel.selectedTab = 1 }, text = { Text(tr("Results")) })
+                    Tab(selected = viewModel.selectedTab == 2, onClick = { viewModel.selectedTab = 2 }, text = { Text(tr("Factors")) })
                 }
             }
         },
@@ -141,10 +142,10 @@ fun PortfolioScreen(viewModel: PortfolioViewModel) {
             }
         },
     ) { padding ->
-        if (viewModel.selectedTab == 0) {
-            SetupContent(viewModel, Modifier.padding(padding))
-        } else {
-            ResultsContent(viewModel, Modifier.padding(padding))
+        when (viewModel.selectedTab) {
+            0 -> SetupContent(viewModel, Modifier.padding(padding))
+            1 -> ResultsContent(viewModel, Modifier.padding(padding))
+            else -> FactorsContent(viewModel, Modifier.padding(padding))
         }
     }
 }

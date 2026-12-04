@@ -10,6 +10,77 @@ object Glossary {
 
     val parameters: List<Entry> get() = if (AppLanguage.current == Language.PT) portugueseParameters else englishParameters
     val metrics: List<Entry> get() = if (AppLanguage.current == Language.PT) portugueseMetrics else englishMetrics
+    val factors: List<Entry> get() = if (AppLanguage.current == Language.PT) portugueseFactors else englishFactors
+
+    private val englishFactors = listOf(
+        Entry(
+            "Liquid B3 market",
+            "Every stock on Fundamentus trading at least R$ 1 million a day over the last two months. Each of your stocks is " +
+                "compared against these, so a score of 0.8 means it beats 80% of them on that factor.",
+        ),
+        Entry(
+            "Value (V)",
+            "How cheap the stock is: the average of its percentiles on earnings yield (E/P), book-to-price (B/P) and EBIT/EV. " +
+                "Using several measures follows the book's robustness test.",
+        ),
+        Entry(
+            "Profitability/quality (P)",
+            "The average of its percentiles on gross profit / assets, ROE, ROIC and low net debt / equity. Gross profit / " +
+                "assets is gross margin × (price / assets) ÷ (price / sales); banks have none and use the other three.",
+        ),
+        Entry("Size (S)", "Smaller market capitalization (price / book × equity) scores higher."),
+        Entry(
+            "Momentum (M)",
+            "1 if the stock's return from 12 months ago to the end of last month beat the Ibovespa's over the same months, " +
+                "0 if not. The most recent month is skipped because it tends to reverse.",
+        ),
+        Entry("Score", "The average of V, P, S and M (of those available)."),
+        Entry(
+            "Target weight",
+            "Each stock's score divided by the sum of the scores. Stocks losing money, with negative equity or without " +
+                "data get 0%: they are kept but get no new money.",
+        ),
+        Entry(
+            "Orders",
+            "One whole share at a time goes to the stock furthest below its target value (target × (portfolio + this " +
+                "month's money)) until no share of a stock below target fits in what is left.",
+        ),
+    )
+
+    private val portugueseFactors = listOf(
+        Entry(
+            "Mercado líquido da B3",
+            "Todas as ações do Fundamentus com pelo menos R$ 1 milhão negociado por dia nos últimos dois meses. Cada ação sua é " +
+                "comparada com elas, então uma nota 0,8 quer dizer que ela supera 80% delas nesse fator.",
+        ),
+        Entry(
+            "Valor (V)",
+            "O quanto a ação está barata: a média dos seus percentis em lucro/preço (L/P), patrimônio/preço (VP/P) e EBIT/EV. " +
+                "Usar várias medidas segue o teste de robustez do livro.",
+        ),
+        Entry(
+            "Rentabilidade/qualidade (P)",
+            "A média dos seus percentis em lucro bruto / ativos, ROE, ROIC e baixa dívida líquida / patrimônio. Lucro bruto / " +
+                "ativos é margem bruta × (preço / ativos) ÷ (preço / receita); bancos não têm e usam as outras três.",
+        ),
+        Entry("Tamanho (S)", "Valor de mercado menor (P/VP × patrimônio) tem nota maior."),
+        Entry(
+            "Momento (M)",
+            "1 se o retorno da ação de 12 meses atrás até o fim do mês passado superou o do Ibovespa nos mesmos meses, 0 se " +
+                "não. O mês mais recente fica de fora porque costuma se reverter.",
+        ),
+        Entry("Nota", "A média de V, P, S e M (dos disponíveis)."),
+        Entry(
+            "Peso alvo",
+            "A nota de cada ação dividida pela soma das notas. Ações com prejuízo, patrimônio negativo ou sem dados ficam " +
+                "com 0%: são mantidas, mas não recebem dinheiro novo.",
+        ),
+        Entry(
+            "Ordens",
+            "Uma ação inteira por vez vai para a ação mais abaixo do seu valor alvo (alvo × (carteira + o dinheiro do mês)) " +
+                "até não caber mais nenhuma ação de um papel abaixo do alvo no que sobrou.",
+        ),
+    )
 
     private val englishParameters = listOf(
         Entry(
