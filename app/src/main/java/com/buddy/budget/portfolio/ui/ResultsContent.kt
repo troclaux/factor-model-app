@@ -130,7 +130,7 @@ fun ResultsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
 }
 
 @Composable
-private fun WarningsCard(warnings: List<String>) {
+internal fun WarningsCard(warnings: List<String>) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

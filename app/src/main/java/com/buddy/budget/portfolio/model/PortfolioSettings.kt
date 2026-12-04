@@ -73,6 +73,8 @@ data class PortfolioSettings(
     val pluggyClientId: String = "",
     val pluggyClientSecret: String = "",
     val pluggyItemIds: String = "",
+    /** Factor buys you confirmed you placed, oldest first; kept here so they are saved and backed up with the settings. */
+    val factorRecords: List<FactorRecord> = emptyList(),
     /** This month's amount for the Factors tab, as typed. */
     val monthlyInvestment: String = "",
 )

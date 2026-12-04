@@ -1,6 +1,14 @@
 package com.buddy.budget.portfolio.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import com.buddy.budget.portfolio.model.FactorRecord
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -80,8 +88,10 @@ fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
             }
             viewModel.factorPlannedAt?.let { ranAt -> item { FactorReportActions(plan, ranAt) } }
             item { OrdersCard(plan) }
+            if (plan.stocks.any { it.sharesToBuy > 0 } && !viewModel.factorPlanOutdated) item { RecordOrdersButton(viewModel, plan) }
             item { ScoresCard(plan) }
         }
+        if (viewModel.settings.factorRecords.isNotEmpty()) item { TrackRecordCard(viewModel) }
         item { BookNoteCard() }
         item { GlossaryCard(listOf(tr("Factors") to Glossary.factors)) }
         viewModel.factorPlan?.let { plan -> viewModel.factorDebug?.let { debug -> item { DebugCard(plan, debug) } } }
@@ -226,6 +236,102 @@ private fun FactorReportActions(plan: FactorPlan, calculatedAt: LocalDateTime) {
                 Text(tr("Share"), Modifier.padding(start = 8.dp))
             }
         }
+    }
+}
+
+/** Saves this month's buys for the track record, after you adjust the shares you actually got. */
+@Composable
+private fun RecordOrdersButton(viewModel: PortfolioViewModel, plan: FactorPlan) {
+    var editing by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Default.CheckCircle, contentDescription = null, Modifier.size(18.dp))
+        Text(tr("I placed these orders"), Modifier.padding(start = 8.dp))
+    }
+    if (!editing) return
+    val orders = plan.stocks.filter { it.sharesToBuy > 0 }
+    val typed = remember { mutableStateMapOf<String, String>().apply { orders.forEach { put(it.ticker, it.sharesToBuy.toString()) } } }
+    AlertDialog(
+        onDismissRequest = { editing = false },
+        title = { Text(tr("Record this month's buys")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Change a count if you bought a different number of shares."), style = MaterialTheme.typography.bodySmall)
+                orders.forEach { stock ->
+                    OutlinedTextField(
+                        value = typed[stock.ticker].orEmpty(),
+                        onValueChange = { text -> typed[stock.ticker] = text.filter(Char::isDigit) },
+                        label = { Text(tr("%s shares").format(stock.ticker)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                viewModel.recordFactorOrders(typed.mapValues { (_, text) -> text.toIntOrNull() ?: 0 })
+                editing = false
+            }) { Text(tr("Save")) }
+        },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text(tr("Cancel")) } },
+    )
+}
+
+/** The recorded months and how their money did against simple alternatives. */
+@Composable
+private fun TrackRecordCard(viewModel: PortfolioViewModel) {
+    var deleting by remember { mutableStateOf<FactorRecord?>(null) }
+    SectionCard(tr("Track record")) {
+        Text(
+            tr("What the money you recorded is worth today, against putting the same money on the same days in the Ibovespa, equally in each stock you held, or in proportion to your holdings. Dividends count; your unspent money stays as cash."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        viewModel.settings.factorRecords.forEach { record ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${record.date}  ·  ${money(record.totalSpent)}  ·  " + record.shares.entries.joinToString { (ticker, shares) -> "$shares ${shortTicker(ticker)}" },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { deleting = record }) { Icon(Icons.Default.Delete, contentDescription = tr("Delete")) }
+            }
+        }
+        Button(onClick = viewModel::compareFactorRecords, enabled = !viewModel.comparingFactors, modifier = Modifier.fillMaxWidth()) {
+            Text(tr(if (viewModel.comparingFactors) "Fetching data…" else "Compare"))
+        }
+        viewModel.factorComparison?.let { comparison ->
+            if (comparison.missing.isNotEmpty()) {
+                WarningsCard(
+                    listOf(
+                        tr("No prices for %s. The money in them is counted at what was paid, with no gain or loss, so these results are incomplete. Tap Compare to try again.")
+                            .format(comparison.missing.joinToString { shortTicker(it) }),
+                    ),
+                )
+            }
+            TableRow(listOf(tr("Strategy"), tr("Invested"), tr("Value now"), tr("Return")), header = true)
+            comparison.results.forEach { result ->
+                TableRow(listOf(result.strategy.label, money(result.invested), money(result.value), result.gain.percent(1)))
+            }
+            Text(
+                tr("A few months say little: the book judges factors over many years."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    deleting?.let { record ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(tr("Delete the record of %s?").format(record.date)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteFactorRecord(record)
+                    deleting = null
+                }) { Text(tr("Delete")) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel")) } },
+        )
     }
 }
 
