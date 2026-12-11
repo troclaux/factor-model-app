@@ -218,9 +218,7 @@ object FactorReport {
         }
     }
 
-    /** Why stocks get no new money, one line per stock. */
-    fun notes(plan: FactorPlan): List<String> = plan.stocks.mapNotNull(::note)
-
+    /** Why a stock gets no new money; null when it may. */
     private fun note(stock: StockPlan): String? =
         when {
             stock.status == FactorStatus.OK -> null

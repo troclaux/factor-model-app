@@ -1,5 +1,6 @@
 package com.buddy.budget.portfolio.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import com.buddy.budget.portfolio.model.FactorRecord
 import androidx.compose.ui.Alignment
@@ -9,6 +10,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +59,7 @@ import com.buddy.budget.portfolio.model.FactorBacktest
 import com.buddy.budget.portfolio.model.FactorDebug
 import com.buddy.budget.portfolio.model.FactorPlan
 import com.buddy.budget.portfolio.model.FactorReport
+import com.buddy.budget.portfolio.model.FactorStatus
 import com.buddy.budget.portfolio.model.Glossary
 import com.buddy.budget.portfolio.model.MissingMetrics
 import com.buddy.budget.portfolio.model.PlacedOrder
@@ -102,6 +107,7 @@ fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
             item { OrdersCard(plan) }
             if (plan.stocks.any { it.sharesToBuy > 0 } && !viewModel.factorPlanOutdated) item { RecordOrdersButton(viewModel, plan) }
             item { ScoresCard(plan) }
+            item { WhyCard(plan) }
         }
         if (viewModel.settings.factorRecords.isNotEmpty() || viewModel.heldTickers.isNotEmpty()) item { TrackRecordCard(viewModel) }
         item { BookNoteCard() }
@@ -219,8 +225,57 @@ private fun ScoresCard(plan: FactorPlan) {
                 ),
             )
         }
-        FactorReport.notes(plan).forEach { note ->
-            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** What drove each stock's score, as in the report. Tapping a stock shows its ratios against the market's. */
+@Composable
+private fun WhyCard(plan: FactorPlan) {
+    var expandedTickers by rememberSaveable { mutableStateOf(listOf<String>()) }
+    SectionCard(tr("Why each stock scored as it did")) {
+        Text(
+            tr("Tap a stock to compare its ratios with the median of the liquid B3 market."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        plan.stocks.forEach { stock ->
+            val expanded = stock.ticker in expandedTickers
+            HorizontalDivider()
+            Column(
+                Modifier.fillMaxWidth().clickable(enabled = stock.metrics.isNotEmpty()) {
+                    expandedTickers = if (expanded) expandedTickers - stock.ticker else expandedTickers + stock.ticker
+                },
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(shortTicker(stock.ticker), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(score(stock.scores?.composite), style = MaterialTheme.typography.titleSmall)
+                    if (stock.metrics.isNotEmpty()) Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                }
+                FactorReport.why(plan, stock).forEachIndexed { index, line ->
+                    // A stock that gets no money starts with the reason.
+                    val excluded = index == 0 && stock.status != FactorStatus.OK
+                    Text(
+                        "• $line",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (excluded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (expanded) {
+                    TableRow(listOf(tr("Metric"), tr("Value"), tr("Median"), tr("Score")), header = true, firstWeight = 3f)
+                    stock.metrics.forEach { entry ->
+                        TableRow(
+                            listOf(
+                                FactorReport.metricLabel(entry.metric),
+                                FactorReport.metricValue(entry.metric, entry.value),
+                                plan.marketMedians[entry.metric]?.let { FactorReport.metricValue(entry.metric, it) } ?: "–",
+                                score(entry.score),
+                            ),
+                            firstWeight = 3f,
+                        )
+                    }
+                }
+            }
         }
     }
 }

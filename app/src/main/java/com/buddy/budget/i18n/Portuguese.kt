@@ -627,4 +627,6 @@ internal val portuguese: Map<String, String> = mapOf(
     "Each ratio with its score from 0 to 1 in brackets. The first row is the median of the liquid B3 market." to "Cada indicador com sua nota de 0 a 1 entre parênteses. A primeira linha é a mediana do mercado líquido da B3.",
     "Orders saved. These stocks had no prices, so the comparisons leave them out:" to "Ordens salvas. Estas ações não tinham preços, então as comparações as deixam de fora:",
     "Another stock" to "Outra ação",
+    "Tap a stock to compare its ratios with the median of the liquid B3 market." to "Toque em uma ação para comparar seus indicadores com a mediana do mercado líquido da B3.",
+    "Median" to "Mediana",
 )
