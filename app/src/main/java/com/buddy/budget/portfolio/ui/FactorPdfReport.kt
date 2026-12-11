@@ -3,22 +3,25 @@ package com.buddy.budget.portfolio.ui
 import android.content.Context
 import com.buddy.budget.i18n.tr
 import com.buddy.budget.pdf.PdfWriter
+import com.buddy.budget.portfolio.model.FactorDebug
 import com.buddy.budget.portfolio.model.FactorPlan
 import com.buddy.budget.portfolio.model.FactorReport
 import com.buddy.budget.portfolio.model.Glossary
+import com.buddy.budget.portfolio.model.MissingMetrics
 import com.buddy.budget.portfolio.model.percent
 import com.buddy.budget.portfolio.model.shareCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.LocalDateTime
 
 /** The Factors tab's result as a styled A4 PDF: orders, scores, the ratios behind them, weights and allocation pies. */
 class FactorPdfReport(
     context: Context,
     private val plan: FactorPlan,
-    private val calculatedAt: LocalDateTime,
+    private val debug: FactorDebug,
 ) : PdfWriter(context, tr("Buddy · Factor orders")) {
+
+    private val calculatedAt = debug.fetchedAt
 
     fun writeTo(file: File) {
         startPage()
@@ -28,12 +31,14 @@ class FactorPdfReport(
                 .format(calculatedAt.toLocalDate(), calculatedAt.toLocalTime(), plan.marketSize),
         )
         summary()
+        missingMetrics()
         orders()
         scores()
         ratios()
         weights()
         allocationPies()
         notes()
+        sources()
         bookNote()
         glossary()
         finish(file)
@@ -51,6 +56,14 @@ class FactorPdfReport(
                 tr("Ibovespa 12-1 return") to (plan.indexMomentum?.percent(1) ?: "–"),
             ),
         )
+    }
+
+    private fun missingMetrics() {
+        val missing = MissingMetrics.of(plan, debug)
+        if (missing.isEmpty()) return
+        section(tr("Metrics that could not be obtained"))
+        missing.forEach { paragraph("•  ${it.text}", color = ERROR) }
+        paragraph(FactorReport.zeroNote())
     }
 
     private fun orders() {
@@ -101,7 +114,7 @@ class FactorPdfReport(
         )
         cursor += 8f
         table(
-            headers = listOf(tr("Asset"), "GP/A", "ROE", "ROIC", tr("Net debt / equity"), tr("Liquidity (R$ m/day)")),
+            headers = listOf(tr("Asset"), "GP/A", "ROE", "ROIC", tr("Net debt / equity"), tr("Equity (R$ bn)"), tr("Liquidity (R$ m/day)")),
             rows = plan.stocks.map { stock ->
                 val ratios = stock.fundamentals
                 listOf(
@@ -110,6 +123,7 @@ class FactorPdfReport(
                     ratio(ratios?.roe),
                     ratio(ratios?.roic),
                     ratios?.netDebtToEquity?.let { "%.2f".format(it) } ?: "–",
+                    ratios?.equity?.let { "%,.1f".format(it / 1e9) } ?: "–",
                     ratios?.liquidity?.let { "%,.1f".format(it / 1e6) } ?: "–",
                 )
             },
@@ -154,6 +168,11 @@ class FactorPdfReport(
         notes.forEach { paragraph("•  $it", color = ERROR) }
     }
 
+    private fun sources() {
+        section(tr("Where to look each stock up"))
+        FactorReport.sources(plan).forEach { paragraph("•  $it", color = TEXT) }
+    }
+
     private fun bookNote() {
         section(tr("How this follows the book"))
         (bookPoints() + FactorReport.dataNotes()).forEach { paragraph("•  $it", color = TEXT) }
@@ -177,8 +196,8 @@ class FactorPdfReport(
 }
 
 /** Writes the factor PDF off the main thread, then shares it. */
-suspend fun shareFactorPdf(context: Context, plan: FactorPlan, calculatedAt: LocalDateTime) {
-    val file = sharedFile(context, "factor_orders_${calculatedAt.toLocalDate()}.pdf")
-    withContext(Dispatchers.Default) { FactorPdfReport(context, plan, calculatedAt).writeTo(file) }
+suspend fun shareFactorPdf(context: Context, plan: FactorPlan, debug: FactorDebug) {
+    val file = sharedFile(context, "factor_orders_${debug.fetchedAt.toLocalDate()}.pdf")
+    withContext(Dispatchers.Default) { FactorPdfReport(context, plan, debug).writeTo(file) }
     shareFile(context, file, "application/pdf", tr("Share PDF report"))
 }

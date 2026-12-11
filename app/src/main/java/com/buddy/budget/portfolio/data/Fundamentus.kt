@@ -10,7 +10,7 @@ import java.net.URL
 /** Every B3 stock's ratios from Fundamentus' public screener page, one request. */
 object Fundamentus {
 
-    private const val URL_RESULTS = "https://www.fundamentus.com.br/resultado.php"
+    const val URL_RESULTS = "https://www.fundamentus.com.br/resultado.php"
 
     suspend fun fetch(): List<StockFundamentals> = withContext(Dispatchers.IO) {
         val connection = URL(URL_RESULTS).openConnection() as HttpURLConnection
@@ -33,9 +33,12 @@ object Fundamentus {
 
     /** Parses the results table, reading columns by header name so a reordered table still works. */
     fun parse(html: String): List<StockFundamentals> {
-        val headers = Regex("<th.*?</th>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { normalize(cellText(it.value)) }.toList()
+        val headerTexts = Regex("<th.*?</th>", RegexOption.DOT_MATCHES_ALL).findAll(html).map { cellText(it.value) }.toList()
+        val headers = headerTexts.map(::normalize)
         fun column(name: String): Int = headers.indexOf(normalize(name)).also { index ->
-            if (index < 0) throw IllegalStateException(tr("The Fundamentus page changed: column \"%s\" is missing.").format(name))
+            if (index < 0) throw IllegalStateException(
+                tr("The Fundamentus page changed: column \"%s\" is missing. Columns found: %s").format(name, headerTexts.joinToString().ifEmpty { tr("none") }),
+            )
         }
         val ticker = column("Papel")
         val price = column("Cotação")
@@ -73,8 +76,9 @@ object Fundamentus {
                 equity = stockEquity,
                 marketCap = if (bookMultiple != 0.0) bookMultiple * stockEquity else null,
                 liquidity = number(liquidity),
+                raw = headerTexts.zip(cells).toMap(),
             )
-        }.toList()
+        }.toList().ifEmpty { throw IllegalStateException(tr("The Fundamentus page listed no stocks.")) }
     }
 
     /** Fundamentus shows 0 when a multiple is undefined, so 0 has no inverse. */

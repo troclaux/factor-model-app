@@ -33,12 +33,19 @@ object YahooFinance {
      * not close on the last day before `end`.
      */
     suspend fun fetchPrices(tickers: List<String>, start: LocalDate, end: LocalDate, frequency: Frequency): PriceTable {
-        val series = coroutineScope {
-            tickers.map { ticker -> async(Dispatchers.IO) { ticker to fetchSeries(ticker, start, end) } }.awaitAll()
-        }.toMap()
+        val outcomes = coroutineScope {
+            tickers.map { ticker -> async(Dispatchers.IO) { ticker to runCatching { fetchSeries(ticker, start, end) } } }.awaitAll()
+        }
+        // Report every ticker that failed, not just the first.
+        val failures = outcomes.mapNotNull { (_, outcome) -> outcome.exceptionOrNull()?.describe() }
+        if (failures.isNotEmpty()) throw IllegalStateException(failures.joinToString("\n"))
+        val series = outcomes.associate { (ticker, outcome) -> ticker to outcome.getOrThrow() }
         val table = resample(align(tickers, series), frequency)
         if (table.dates.size < 3) {
-            throw IllegalStateException(tr("Not enough overlapping data: got %d prices. Try a longer period.").format(table.dates.size))
+            val coverage = series.map { (ticker, closes) -> "$ticker: " + tr("%d closes, %s to %s").format(closes.size, closes.keys.first(), closes.keys.last()) }
+            throw IllegalStateException(
+                tr("Not enough overlapping data: got %d prices. Try a longer period.").format(table.dates.size) + "\n" + coverage.joinToString("\n"),
+            )
         }
         return table
     }
@@ -69,28 +76,38 @@ object YahooFinance {
             "https://query2.finance.yahoo.com/v8/finance/chart/${URLEncoder.encode(ticker, "UTF-8")}" +
                 "?period1=$period1&period2=$period2&interval=1d&events=div,splits"
         )
+        return try {
+            downloadSeries(url, end)
+        } catch (exception: Exception) {
+            throw IllegalStateException("$ticker: ${exception.describe()} · $url", exception)
+        }
+    }
+
+    private fun downloadSeries(url: URL, end: LocalDate): Map<LocalDate, Double> {
         val connection = url.openConnection() as HttpURLConnection
         connection.setRequestProperty("User-Agent", "Mozilla/5.0")
         connection.useCaches = false
         connection.setRequestProperty("Cache-Control", "no-cache")
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
+        val status: Int
         val body = try {
-            val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+            status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             stream?.bufferedReader()?.use { it.readText() } ?: ""
         } finally {
             connection.disconnect()
         }
 
         val chart = runCatching { JsonParser.parseString(body).asJsonObject.getAsJsonObject("chart") }.getOrNull()
-            ?: throw IllegalStateException("$ticker: " + tr("unexpected response from Yahoo Finance"))
+            ?: throw IllegalStateException(tr("unexpected response from Yahoo Finance") + " (HTTP $status)")
         val result = chart.get("result")?.takeIf { it.isJsonArray }?.asJsonArray?.firstOrNull()?.asJsonObject
         if (result == null) {
             val description = chart.get("error")?.takeIf { it.isJsonObject }?.asJsonObject?.get("description")?.asString
-            throw IllegalStateException("$ticker: ${description ?: tr("no data returned")}")
+            throw IllegalStateException("${description ?: tr("no data returned")} (HTTP $status)")
         }
         val timestamps = result.getAsJsonArray("timestamp")
-            ?: throw IllegalStateException("$ticker: " + tr("no data in the selected window"))
+            ?: throw IllegalStateException(tr("no data in the selected window"))
         val closes = result.getAsJsonObject("indicators").getAsJsonArray("adjclose")[0].asJsonObject.getAsJsonArray("adjclose")
         val offsetSeconds = result.getAsJsonObject("meta").get("gmtoffset")?.asInt ?: 0
 
@@ -101,7 +118,7 @@ object YahooFinance {
             val date = Instant.ofEpochSecond(timestamps[index].asLong + offsetSeconds).atZone(ZoneOffset.UTC).toLocalDate()
             if (date < end) series[date] = close.asDouble
         }
-        if (series.isEmpty()) throw IllegalStateException("$ticker: " + tr("no data in the selected window"))
+        if (series.isEmpty()) throw IllegalStateException(tr("no data in the selected window"))
         return series
     }
 

@@ -8,12 +8,14 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.buddy.budget.portfolio.data.BancoCentral
+import com.buddy.budget.portfolio.data.DownloadException
 import com.buddy.budget.portfolio.data.Fundamentus
 import com.buddy.budget.portfolio.data.LastAnalysisRepository
 import com.buddy.budget.portfolio.data.Pluggy
 import com.buddy.budget.portfolio.data.PriceTable
 import com.buddy.budget.portfolio.data.SettingsRepository
 import com.buddy.budget.portfolio.data.YahooFinance
+import com.buddy.budget.portfolio.data.describe
 import com.buddy.budget.portfolio.model.Analysis
 import com.buddy.budget.portfolio.model.AnalysisResult
 import com.buddy.budget.portfolio.model.FactorBacktest
@@ -29,6 +31,7 @@ import com.buddy.budget.portfolio.model.PortfolioInput
 import com.buddy.budget.portfolio.model.PortfolioSettings
 import com.buddy.budget.portfolio.model.parseDate
 import com.buddy.budget.portfolio.model.parseNumber
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -64,6 +67,9 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     var loading by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
+        private set
+    /** What could not be downloaded, with everything needed to look into it. */
+    var downloadFailure by mutableStateOf<String?>(null)
         private set
     var message by mutableStateOf<String?>(null)
         private set
@@ -148,6 +154,19 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissError() {
         error = null
+    }
+
+    fun dismissDownloadFailure() {
+        downloadFailure = null
+    }
+
+    /** Runs [download]; if it fails, the error names [what] was being fetched. */
+    private suspend fun <Value> obtaining(what: String, download: suspend () -> Value): Value = try {
+        download()
+    } catch (exception: CancellationException) {
+        throw exception
+    } catch (exception: Exception) {
+        throw DownloadException("${LocalDateTime.now().withNano(0)}\n" + tr("Could not get %s.").format(what) + "\n\n" + exception.describe(), exception)
     }
 
     fun dismissMessage() {
@@ -235,12 +254,18 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 // CDI or SELIC come from the Banco Central; anything else is a Yahoo yield ticker.
                 val centralBankRate = riskFreeProxy?.let { BancoCentral.rateNamed(it) }
                 val riskFreeRate = when {
-                    centralBankRate != null -> BancoCentral.fetchRate(centralBankRate, end!!)
-                    riskFreeProxy != null -> YahooFinance.fetchRiskFreeRate(riskFreeProxy, end!!)
+                    centralBankRate != null -> obtaining(tr("the risk-free rate %s from Banco Central").format(centralBankRate.label)) {
+                        BancoCentral.fetchRate(centralBankRate, end!!)
+                    }
+                    riskFreeProxy != null -> obtaining(tr("the risk-free rate %s from Yahoo Finance").format(riskFreeProxy)) {
+                        YahooFinance.fetchRiskFreeRate(riskFreeProxy, end!!)
+                    }
                     else -> typedRiskFreeRate!!
                 }
                 val prices = cachedPrices.takeIf { cachedKey == key }
-                    ?: YahooFinance.fetchPrices(fetchTickers, start!!, end!!, current.frequency)
+                    ?: obtaining(tr("the adjusted closing prices from Yahoo Finance (%s to %s)").format(start, end!!.minusDays(1))) {
+                        YahooFinance.fetchPrices(fetchTickers, start!!, end, current.frequency)
+                    }
                 cachedPrices = prices
                 cachedKey = key
                 Log.i(
@@ -263,7 +288,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 selectedTab = 1
             } catch (exception: Exception) {
                 Log.e(TAG, "Analysis failed: tickers=$tickers, frequency=${current.frequency}, period=$start → $end (exclusive)", exception)
-                error = exception.message ?: tr("Analysis failed")
+                if (exception is DownloadException) downloadFailure = exception.message
+                else error = exception.message ?: tr("Analysis failed")
             } finally {
                 loading = false
             }
@@ -291,7 +317,10 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 val fundamentusStart = System.currentTimeMillis()
-                val market = Fundamentus.fetch()
+                val market = obtaining(
+                    tr("the ratios E/P, B/P, EBIT/EV, GP/A, ROE, ROIC, net debt / equity and market cap of %s from %s")
+                        .format(holdings.keys.joinToString(), Fundamentus.URL_RESULTS),
+                ) { Fundamentus.fetch() }
                 val fundamentusMillis = System.currentTimeMillis() - fundamentusStart
                 Log.i(TAG, "Factors: Fundamentus returned ${market.size} rows in $fundamentusMillis ms")
 
@@ -312,7 +341,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 val priceErrors = fetched.mapNotNull { (ticker, outcome) ->
                     outcome.exceptionOrNull()?.let { exception ->
                         Log.w(TAG, "Factors: no prices for $ticker", exception)
-                        ticker to (exception.message ?: exception.javaClass.simpleName)
+                        ticker to exception.describe().removePrefix("$ticker: ")
                     }
                 }.toMap()
                 val momentum = closes.mapNotNull { (ticker, series) ->
@@ -344,7 +373,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 factorInputs = holdings to investment
             } catch (exception: Exception) {
                 Log.e(TAG, "Factor calculation failed: holdings=${holdings.keys}, investment=$investment", exception)
-                error = exception.message ?: tr("Calculation failed")
+                if (exception is DownloadException) downloadFailure = exception.message
+                else error = exception.message ?: tr("Calculation failed")
             } finally {
                 calculatingFactors = false
             }
@@ -403,18 +433,23 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 // A week before the first record, so its date has a close at or before it.
                 val start = records.minOf { LocalDate.parse(it.date) }.minusDays(7)
                 val end = LocalDate.now().plusDays(1)
-                val series = coroutineScope {
+                val fetched = coroutineScope {
                     tickers.map { ticker ->
                         async {
                             ticker to runCatching { YahooFinance.fetchPrices(listOf(ticker), start, end, Frequency.DAILY) }
                                 .onFailure { Log.w(TAG, "Factors: no prices for $ticker to compare", it) }
-                                .getOrNull()?.let { table -> table.dates.zip(table.prices.map { row -> row[0] }) }
                         }
                     }.awaitAll()
-                }.mapNotNull { (ticker, closes) -> closes?.let { ticker to it } }.toMap()
+                }
+                val series = fetched.mapNotNull { (ticker, outcome) ->
+                    outcome.getOrNull()?.let { table -> ticker to table.dates.zip(table.prices.map { row -> row[0] }) }
+                }.toMap()
+                val errors = fetched.mapNotNull { (ticker, outcome) ->
+                    outcome.exceptionOrNull()?.let { ticker to it.describe().removePrefix("$ticker: ") }
+                }.toMap()
                 val comparison = FactorBacktest.compare(records) { ticker, date ->
                     series[ticker]?.let { closes -> FactorBacktest.closeOn(closes, date)?.let { closes.last().second / it } }
-                }
+                }.copy(errors = errors)
                 Log.i(TAG, "Factors: comparison $comparison")
                 factorComparison = comparison
             } catch (exception: Exception) {

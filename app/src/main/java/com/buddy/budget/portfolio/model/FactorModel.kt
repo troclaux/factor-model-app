@@ -18,6 +18,8 @@ data class StockFundamentals(
     val marketCap: Double?,
     /** Average daily traded value over the last two months, in R$. */
     val liquidity: Double,
+    /** The source's row as shown on its page, by column name, to see what a missing or odd ratio came from. */
+    val raw: Map<String, String> = emptyMap(),
 )
 
 enum class FactorStatus { OK, JUNK, NO_DATA }

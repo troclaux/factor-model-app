@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -66,6 +68,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -93,6 +96,16 @@ fun PortfolioScreen(viewModel: PortfolioViewModel) {
             snackbarHostState.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Indefinite)
             viewModel.dismissError()
         }
+    }
+    viewModel.downloadFailure?.let { failure ->
+        val context = LocalContext.current
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDownloadFailure,
+            title = { Text(tr("Could not get the data")) },
+            text = { Text(failure, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { copyToClipboard(context, failure) }) { Text(tr("Copy error details")) } },
+            dismissButton = { TextButton(onClick = viewModel::dismissDownloadFailure) { Text(tr("Close")) } },
+        )
     }
     LaunchedEffect(viewModel.message) {
         viewModel.message?.let {

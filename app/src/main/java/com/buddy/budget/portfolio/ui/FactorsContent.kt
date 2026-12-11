@@ -51,10 +51,10 @@ import com.buddy.budget.portfolio.model.FactorDebug
 import com.buddy.budget.portfolio.model.FactorPlan
 import com.buddy.budget.portfolio.model.FactorReport
 import com.buddy.budget.portfolio.model.Glossary
+import com.buddy.budget.portfolio.model.MissingMetrics
 import com.buddy.budget.portfolio.model.percent
 import com.buddy.budget.portfolio.model.shareCount
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
 
 @Composable
 fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
@@ -86,7 +86,10 @@ fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
                     )
                 }
             }
-            viewModel.factorPlannedAt?.let { ranAt -> item { FactorReportActions(plan, ranAt) } }
+            viewModel.factorDebug?.let { debug ->
+                if (MissingMetrics.of(plan, debug).isNotEmpty()) item { MissingMetricsCard(plan, debug) }
+                item { FactorReportActions(plan, debug) }
+            }
             item { OrdersCard(plan) }
             if (plan.stocks.any { it.sharesToBuy > 0 } && !viewModel.factorPlanOutdated) item { RecordOrdersButton(viewModel, plan) }
             item { ScoresCard(plan) }
@@ -128,6 +131,35 @@ private fun InvestCard(viewModel: PortfolioViewModel) {
                 Spacer(Modifier.width(8.dp))
                 Text(tr("Calculate orders"))
             }
+        }
+    }
+}
+
+/** Every metric that could not be obtained, with the ticker, the source, the reason and what was done without it. */
+@Composable
+private fun MissingMetricsCard(plan: FactorPlan, debug: FactorDebug) {
+    val context = LocalContext.current
+    val missing = MissingMetrics.of(plan, debug)
+    SectionCard(tr("Metrics that could not be obtained")) {
+        missing.groupBy { it.ticker }.forEach { (ticker, metrics) ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(ticker, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                metrics.forEach { metric ->
+                    Text(
+                        "• ${metric.metric} · ${metric.source}: ${metric.reason} → ${metric.effect}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+        Text(FactorReport.zeroNote(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(
+            onClick = { copyToClipboard(context, "${debug.fetchedAt}\n" + missing.joinToString("\n") { it.text }) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Default.ContentCopy, contentDescription = null, Modifier.size(18.dp))
+            Text(tr("Copy error details"), Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -202,11 +234,11 @@ private fun BookNoteCard() {
 }
 
 @Composable
-private fun FactorReportActions(plan: FactorPlan, calculatedAt: LocalDateTime) {
+private fun FactorReportActions(plan: FactorPlan, debug: FactorDebug) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var exportingPdf by remember { mutableStateOf(false) }
-    fun report() = FactorReport.text(plan, calculatedAt)
+    fun report() = FactorReport.text(plan, debug)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
@@ -214,7 +246,7 @@ private fun FactorReportActions(plan: FactorPlan, calculatedAt: LocalDateTime) {
                 exportingPdf = true
                 scope.launch {
                     try {
-                        shareFactorPdf(context, plan, calculatedAt)
+                        shareFactorPdf(context, plan, debug)
                     } finally {
                         exportingPdf = false
                     }
@@ -306,7 +338,7 @@ private fun TrackRecordCard(viewModel: PortfolioViewModel) {
                     listOf(
                         tr("No prices for %s. The money in them is counted at what was paid, with no gain or loss, so these results are incomplete. Tap Compare to try again.")
                             .format(comparison.missing.joinToString { shortTicker(it) }),
-                    ),
+                    ) + comparison.errors.map { (ticker, reason) -> "$ticker: $reason" },
                 )
             }
             TableRow(listOf(tr("Strategy"), tr("Invested"), tr("Value now"), tr("Return")), header = true)

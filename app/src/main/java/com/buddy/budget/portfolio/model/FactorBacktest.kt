@@ -37,6 +37,8 @@ data class FactorComparison(
     val results: List<StrategyResult>,
     /** Tickers without prices, counted as cash (no gain or loss). */
     val missing: Set<String>,
+    /** Why prices could not be fetched, by ticker. */
+    val errors: Map<String, String> = emptyMap(),
 )
 
 object FactorBacktest {

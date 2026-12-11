@@ -57,6 +57,7 @@ class FundamentusTest {
         assertEquals(0.3, stock.netDebtToEquity, 1e-9)
         assertEquals(2.0e9, stock.marketCap!!, 1e-3)
         assertEquals(2.0e6, stock.liquidity, 1e-6)
+        assertEquals("0,30", stock.raw["Dív.Líq/ Patrim."])
     }
 
     @Test
@@ -84,5 +85,10 @@ class FundamentusTest {
             Fundamentus.parse(page(headers - "EV/EBIT", listOf(sampleRow.drop(1))))
         }
         assertTrue(error.message!!.contains("EV/EBIT"))
+    }
+
+    @Test
+    fun pageWithoutStocksFailsClearly() {
+        assertThrows(IllegalStateException::class.java) { Fundamentus.parse(page(headers, emptyList())) }
     }
 }

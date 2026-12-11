@@ -1,14 +1,17 @@
 package com.buddy.budget.portfolio.model
 
 import com.buddy.budget.i18n.tr
-import java.time.LocalDateTime
 
-/** The Factors tab's result as plain text, laid out like the portfolio report, for copying and sharing. */
+/**
+ * The Factors tab's result as plain text, laid out like the portfolio report, for copying and sharing. It stands on its
+ * own: someone without the app can follow the method, check every number and look the stocks up.
+ */
 object FactorReport {
 
     private val rule = "=".repeat(60)
 
-    fun text(plan: FactorPlan, calculatedAt: LocalDateTime): String = buildString {
+    fun text(plan: FactorPlan, debug: FactorDebug): String = buildString {
+        val calculatedAt = debug.fetchedAt
         val width = plan.stocks.maxOfOrNull { it.ticker.length }?.coerceAtLeast(6)?.plus(2) ?: 8
         fun section(title: String, body: StringBuilder.() -> Unit) {
             appendLine(rule)
@@ -28,6 +31,15 @@ object FactorReport {
             field(tr("Portfolio after"), money(plan.valueAfter))
             field(tr("Compared against"), tr("%d liquid B3 stocks (≥ R$ 1 million a day)").format(plan.marketSize))
             field(tr("Ibovespa 12-1 return"), plan.indexMomentum?.percent(1) ?: "–")
+        }
+
+        val missing = MissingMetrics.of(plan, debug)
+        section(tr("Metrics that could not be obtained")) {
+            if (missing.isEmpty()) appendLine(tr("None: every metric of every stock was obtained."))
+            else {
+                missing.forEach { appendLine("- ${it.text}") }
+                appendLine(zeroNote())
+            }
         }
 
         section(tr("Buy this month")) {
@@ -84,6 +96,23 @@ object FactorReport {
         section(tr("Data")) {
             dataNotes().forEach { appendLine("- $it") }
         }
+
+        section(tr("Where to look each stock up")) { sources(plan).forEach { appendLine("- $it") } }
+
+        section(tr("What these numbers mean")) {
+            appendLine("E/P = 1 / (P/L) · B/P = 1 / (P/VP) · EBIT/EV = 1 / (EV/EBIT) · GP/A = Mrg Bruta × P/Ativo / PSR · ND/E = Dív.Líq / Patrim.")
+            Glossary.factors.forEach { appendLine("- ${it.term}: ${it.explanation}") }
+        }
+
+        append(debug(plan, debug))
+    }
+
+    fun zeroNote() = tr("Fundamentus shows 0 both for a missing ratio and for one that doesn't apply: banks and insurers have no gross margin, EBIT, ROIC or net debt there.")
+
+    /** Each stock's Fundamentus and Yahoo Finance pages. */
+    fun sources(plan: FactorPlan): List<String> = plan.stocks.map { stock ->
+        val code = stock.ticker.uppercase().removeSuffix(".SA")
+        "${stock.ticker}: https://www.fundamentus.com.br/detalhes.php?papel=$code · https://finance.yahoo.com/quote/${stock.ticker}"
     }
 
     /** Everything the calculation used, to check a result by hand or report a problem. */
@@ -132,8 +161,11 @@ object FactorReport {
 
     /** Why stocks get no new money, one line per stock. */
     fun notes(plan: FactorPlan): List<String> = plan.stocks.filter { it.status != FactorStatus.OK }.map { stock ->
-        when (stock.status) {
-            FactorStatus.JUNK -> tr("%s: losing money or negative equity, so it gets no new money (the book's \"junk\").").format(stock.ticker)
+        when {
+            stock.status == FactorStatus.JUNK && stock.fundamentals?.earningsYield == null ->
+                tr("%s: Fundamentus shows no P/L, so it can't be told from a company losing money and gets no new money.").format(stock.ticker)
+            stock.status == FactorStatus.JUNK -> tr("%s: losing money or negative equity, so it gets no new money (the book's \"junk\").").format(stock.ticker)
+            stock.fundamentals != null -> tr("%s: no price from Yahoo Finance or Fundamentus, so it gets no new money.").format(stock.ticker)
             else -> tr("%s: not found on Fundamentus (ETF, FII or wrong ticker), so it gets no new money.").format(stock.ticker)
         }
     }
