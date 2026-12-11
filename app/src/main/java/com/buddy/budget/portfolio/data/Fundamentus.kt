@@ -71,8 +71,8 @@ object Fundamentus {
                 // Gross profit / assets = (gross profit / revenue) × (market cap / assets) / (market cap / revenue).
                 grossProfitToAssets = if (margin != 0.0 && salesMultiple != 0.0) margin * number(priceToAssets) / salesMultiple else null,
                 roe = number(roe),
-                roic = number(roic),
-                netDebtToEquity = number(netDebtToEquity),
+                roic = number(roic).takeIf { it != 0.0 },
+                netDebtToEquity = number(netDebtToEquity).takeIf { it != 0.0 },
                 equity = stockEquity,
                 marketCap = if (bookMultiple != 0.0) bookMultiple * stockEquity else null,
                 liquidity = number(liquidity),

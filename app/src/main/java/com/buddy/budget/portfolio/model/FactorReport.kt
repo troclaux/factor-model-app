@@ -107,7 +107,7 @@ object FactorReport {
         append(debug(plan, debug))
     }
 
-    fun zeroNote() = tr("Fundamentus shows 0 both for a missing ratio and for one that doesn't apply: banks and insurers have no gross margin, EBIT, ROIC or net debt there.")
+    fun zeroNote() = tr("A 0 on Fundamentus' table nearly always means it has no figure, not that the ratio is zero: banks and insurers have no gross margin, EV/EBIT, ROIC or net debt there. Rarely it is a real value that rounds to 0.")
 
     /** Each stock's Fundamentus and Yahoo Finance pages. */
     fun sources(plan: FactorPlan): List<String> = plan.stocks.map { stock ->
@@ -173,7 +173,7 @@ object FactorReport {
     fun dataNotes(): List<String> = listOf(
         tr("Ratios: Fundamentus screener (trailing 12 months, latest quarterly filing), downloaded fresh on every calculation. Prices: Yahoo Finance's latest price. Momentum: Yahoo Finance month-end closes."),
         tr("Checked against CVM filings: equity, margins and ROE match. Fundamentus' share counts include treasury shares and can lag buybacks, so market cap and P/VP can be a few percent high."),
-        tr("Banks have no gross margin, so their profitability uses ROE, ROIC and debt only."),
+        tr("Banks and insurers have no gross margin, ROIC or net debt on Fundamentus, so their profitability uses ROE only."),
         tr("This is a tool, not investment advice."),
     )
 

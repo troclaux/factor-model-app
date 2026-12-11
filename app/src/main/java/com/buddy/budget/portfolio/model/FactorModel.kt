@@ -12,8 +12,8 @@ data class StockFundamentals(
     val ebitToEv: Double?,
     val grossProfitToAssets: Double?,
     val roe: Double,
-    val roic: Double,
-    val netDebtToEquity: Double,
+    val roic: Double?,
+    val netDebtToEquity: Double?,
     val equity: Double,
     val marketCap: Double?,
     /** Average daily traded value over the last two months, in R$. */
@@ -136,8 +136,8 @@ object FactorModel {
         val ebitsToEv = reference.mapNotNull { it.ebitToEv }
         val grossProfits = reference.mapNotNull { it.grossProfitToAssets }
         val roes = reference.map { it.roe }
-        val roics = reference.map { it.roic }
-        val lowDebts = reference.map { -it.netDebtToEquity }
+        val roics = reference.mapNotNull { it.roic }
+        val lowDebts = reference.mapNotNull { it.netDebtToEquity?.let { debt -> -debt } }
         val smallness = reference.mapNotNull { it.marketCap?.let { cap -> -cap } }
 
         fun averagePercentile(pairs: List<Pair<Double?, List<Double>>>): Double? =
@@ -152,7 +152,7 @@ object FactorModel {
                 FactorScores(
                     value = averagePercentile(listOf(it.earningsYield to earningsYields, it.bookToPrice to booksToPrice, it.ebitToEv to ebitsToEv)),
                     profitability = averagePercentile(
-                        listOf(it.grossProfitToAssets to grossProfits, it.roe to roes, it.roic to roics, -it.netDebtToEquity to lowDebts),
+                        listOf(it.grossProfitToAssets to grossProfits, it.roe to roes, it.roic to roics, it.netDebtToEquity?.let { debt -> -debt } to lowDebts),
                     ),
                     size = averagePercentile(listOf(it.marketCap?.let { cap -> -cap } to smallness)),
                     momentum = if (stockMomentum != null && indexMomentum != null) (if (stockMomentum > indexMomentum) 1.0 else 0.0) else null,

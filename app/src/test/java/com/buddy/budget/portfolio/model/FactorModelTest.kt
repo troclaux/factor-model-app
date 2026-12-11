@@ -15,8 +15,8 @@ class FactorModelTest {
         ebitToEv: Double? = 0.1,
         grossProfitToAssets: Double? = 0.2,
         roe: Double = 0.15,
-        roic: Double = 0.1,
-        netDebtToEquity: Double = 0.5,
+        roic: Double? = 0.1,
+        netDebtToEquity: Double? = 0.5,
         equity: Double = 1e9,
         marketCap: Double? = 2e9,
         liquidity: Double = 5e6,
@@ -53,6 +53,21 @@ class FactorModelTest {
         assertEquals(0.75, cheap.value!!, 1e-9)
         assertEquals(0.25, dear.value!!, 1e-9)
         assertNull(cheap.momentum)
+    }
+
+    @Test
+    fun missingRoicAndDebtAreLeftOutOfTheScoreAndTheMarket() {
+        val market = listOf(
+            stock("BANK4", grossProfitToAssets = null, roe = 0.2, roic = null, netDebtToEquity = null),
+            stock("AAAA3", roe = 0.1, roic = 0.1, netDebtToEquity = 0.5),
+            stock("BBBB3", roe = 0.3, roic = 0.3, netDebtToEquity = 0.1),
+        )
+        val plan = FactorModel.plan(mapOf("BANK4.SA" to 1.0, "BBBB3.SA" to 1.0), market, emptyMap(), null, emptyMap(), 0.0)
+        val profitability = plan.stocks.associate { it.ticker to it.scores!!.profitability!! }
+        // ROE only: the median of three.
+        assertEquals(0.5, profitability.getValue("BANK4.SA"), 1e-9)
+        // Gross profit 0.5, ROE 2.5 of 3, and ROIC and debt 1.5 of 2: the bank is not in those two references.
+        assertEquals((0.5 + 2.5 / 3 + 0.75 + 0.75) / 4, profitability.getValue("BBBB3.SA"), 1e-9)
     }
 
     @Test

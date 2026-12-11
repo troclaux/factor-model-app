@@ -53,8 +53,8 @@ class FundamentusTest {
         // 40% margin × 0.5 price/assets ÷ 1.0 price/sales.
         assertEquals(0.2, stock.grossProfitToAssets!!, 1e-9)
         assertEquals(0.2, stock.roe, 1e-9)
-        assertEquals(0.15, stock.roic, 1e-9)
-        assertEquals(0.3, stock.netDebtToEquity, 1e-9)
+        assertEquals(0.15, stock.roic!!, 1e-9)
+        assertEquals(0.3, stock.netDebtToEquity!!, 1e-9)
         assertEquals(2.0e9, stock.marketCap!!, 1e-3)
         assertEquals(2.0e6, stock.liquidity, 1e-6)
         assertEquals("0,30", stock.raw["Dív.Líq/ Patrim."])
@@ -65,10 +65,14 @@ class FundamentusTest {
         val bank = sampleRow.toMutableList().apply {
             this[2] = "0,00" // P/L
             this[12] = "0,00%" // Mrg Bruta
+            this[16] = "0,00%" // ROIC
+            this[20] = "0,00" // Dív.Líq/ Patrim.
         }
         val stock = Fundamentus.parse(page(headers, listOf(bank))).single()
         assertNull(stock.earningsYield)
         assertNull(stock.grossProfitToAssets)
+        assertNull(stock.roic)
+        assertNull(stock.netDebtToEquity)
     }
 
     @Test

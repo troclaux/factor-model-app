@@ -10,7 +10,7 @@ class MissingMetricsTest {
 
     private val complete = StockFundamentals("GOOD3", 10.0, 0.1, 0.5, 0.1, 0.2, 0.15, 0.1, 0.5, 1e9, 2e9, 5e6)
     private val bank = StockFundamentals(
-        "BANK4", 10.0, 0.1, 0.5, null, null, 0.2, 0.0, 0.0, 1e9, 2e9, 5e6,
+        "BANK4", 10.0, 0.1, 0.5, null, null, 0.2, null, null, 1e9, 2e9, 5e6,
         raw = mapOf("EV/EBIT" to "0,00", "Mrg Bruta" to "0,00%", "PSR" to "0,000", "P/Ativo" to "0,000", "ROIC" to "0,00%", "Dív.Líq/ Patrim." to "0,00"),
     )
 
@@ -37,8 +37,7 @@ class MissingMetricsTest {
         assertEquals(listOf("EBIT/EV", "GP/A", "ROIC", "Net debt / equity"), metrics.map { it.metric })
         assertTrue(metrics.all { it.ticker == "BANK4.SA" })
         assertTrue(metrics[0].text, metrics[0].reason.contains("EV/EBIT = \"0,00\""))
-        assertEquals("left out of the score", metrics[0].effect)
-        assertEquals("scored as a real 0", metrics[2].effect)
+        assertTrue(metrics.all { it.effect == "left out of the score" })
     }
 
     @Test

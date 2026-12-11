@@ -60,16 +60,14 @@ object MissingMetrics {
         )
         val leftOut = tr("left out of the score")
         val junk = tr("treated as junk, so it gets no new money")
-        // These three have no "missing" value of their own, so the model scores the 0 as if it were real.
-        val scoredAsZero = tr("scored as a real 0")
         return listOfNotNull(
             missing("E/P", junk, "P/L").takeIf { ratios.earningsYield == null },
             missing("B/P", leftOut, "P/VP").takeIf { ratios.bookToPrice == null },
             missing("EBIT/EV", leftOut, "EV/EBIT").takeIf { ratios.ebitToEv == null },
             missing("GP/A", leftOut, "Mrg Bruta", "PSR", "P/Ativo").takeIf { ratios.grossProfitToAssets == null },
-            missing("ROE", scoredAsZero, "ROE").takeIf { ratios.roe == 0.0 },
-            missing("ROIC", scoredAsZero, "ROIC").takeIf { ratios.roic == 0.0 },
-            missing(tr("Net debt / equity"), scoredAsZero, "Dív.Líq/ Patrim.").takeIf { ratios.netDebtToEquity == 0.0 },
+            missing("ROE", tr("scored as a real 0"), "ROE").takeIf { ratios.roe == 0.0 },
+            missing("ROIC", leftOut, "ROIC").takeIf { ratios.roic == null },
+            missing(tr("Net debt / equity"), leftOut, "Dív.Líq/ Patrim.").takeIf { ratios.netDebtToEquity == null },
             missing(tr("Market cap"), leftOut, "P/VP", "Patrim. Líq").takeIf { ratios.marketCap == null },
             missing(tr("Equity"), junk, "Patrim. Líq").takeIf { ratios.equity == 0.0 },
         )

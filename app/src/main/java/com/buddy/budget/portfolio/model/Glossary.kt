@@ -26,7 +26,7 @@ object Glossary {
         Entry(
             "Profitability/quality (P)",
             "The average of its percentiles on gross profit / assets, ROE, ROIC and low net debt / equity. Gross profit / " +
-                "assets is gross margin × (price / assets) ÷ (price / sales); banks have none and use the other three.",
+                "assets is gross margin × (price / assets) ÷ (price / sales); measures Fundamentus shows as 0 are left out, so banks use ROE only.",
         ),
         Entry("Size (S)", "Smaller market capitalization (price / book × equity) scores higher."),
         Entry(
@@ -61,7 +61,7 @@ object Glossary {
         Entry(
             "Rentabilidade/qualidade (P)",
             "A média dos seus percentis em lucro bruto / ativos, ROE, ROIC e baixa dívida líquida / patrimônio. Lucro bruto / " +
-                "ativos é margem bruta × (preço / ativos) ÷ (preço / receita); bancos não têm e usam as outras três.",
+                "ativos é margem bruta × (preço / ativos) ÷ (preço / receita); medidas que o Fundamentus mostra como 0 ficam de fora, então bancos usam só o ROE.",
         ),
         Entry("Tamanho (S)", "Valor de mercado menor (P/VP × patrimônio) tem nota maior."),
         Entry(

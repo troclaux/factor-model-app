@@ -57,7 +57,7 @@ The Factors tab of Portfolio applies the factor investing approach of *Your Comp
 - Holdings are the share counts in "My portfolio" on Setup (typed or imported from Open Finance)
 - Each stock is scored from 0 to 1 against every liquid B3 stock (at least R$ 1 million traded a day) on the factors the book keeps for stocks, each measured more than one way:
   - value: earnings yield, book-to-price and EBIT/EV
-  - profitability/quality: gross profit / assets, ROE, ROIC and low net debt / equity
+  - profitability/quality: gross profit / assets, ROE, ROIC and low net debt / equity. A 0 for ROIC or net debt on Fundamentus means it has no figure (as for banks and insurers), so it is left out of the score and listed as missing
   - size: smaller market cap scores higher
   - momentum: 1 if the stock's return from 12 months ago to last month beat the Ibovespa's, else 0
 - Target weights are proportional to the average score. Stocks losing money, with negative equity, or not listed by Fundamentus (ETFs, FIIs) get no new money
