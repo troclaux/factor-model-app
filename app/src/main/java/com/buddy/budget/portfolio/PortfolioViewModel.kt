@@ -473,20 +473,24 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 val fetched = coroutineScope {
                     tickers.map { ticker ->
                         async {
-                            ticker to runCatching { YahooFinance.fetchPrices(listOf(ticker), start, end, Frequency.DAILY) }
+                            ticker to runCatching { YahooFinance.fetchHistory(ticker, start, end) }
                                 .onFailure { Log.w(TAG, "Factors: no prices for $ticker to compare", it) }
                         }
                     }.awaitAll()
                 }
                 val series = fetched.mapNotNull { (ticker, outcome) ->
-                    outcome.getOrNull()?.let { table -> ticker to table.dates.zip(table.prices.map { row -> row[0] }) }
+                    outcome.getOrNull()?.let { ticker to it }
                 }.toMap()
                 val errors = fetched.mapNotNull { (ticker, outcome) ->
                     outcome.exceptionOrNull()?.let { ticker to it.describe().removePrefix("$ticker: ") }
                 }.toMap()
-                val comparison = FactorBacktest.compare(records) { ticker, date ->
-                    series[ticker]?.let { closes -> FactorBacktest.closeOn(closes, date)?.let { closes.last().second / it } }
-                }.copy(errors = errors)
+                val comparison = FactorBacktest.compare(
+                    records,
+                    closeThatDay = { ticker, date -> series[ticker]?.let { FactorBacktest.closeOn(it, date)?.traded } },
+                    growth = { ticker, date ->
+                        series[ticker]?.let { closes -> FactorBacktest.closeOn(closes, date)?.let { closes.last().second.adjusted / it.adjusted } }
+                    },
+                ).copy(errors = errors)
                 Log.i(TAG, "Factors: comparison $comparison")
                 factorComparison = comparison
             } catch (exception: Exception) {

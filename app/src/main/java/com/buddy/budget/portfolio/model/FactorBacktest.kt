@@ -62,10 +62,16 @@ object FactorBacktest {
 
     /**
      * Values every record's money today under each strategy. [growth] is the adjusted close today divided by the
-     * adjusted close on the record's date (so dividends count), or null when unknown. Your actual buys keep
-     * the money they didn't spend as cash; the alternatives invest all of it, in fractions of shares.
+     * adjusted close on the record's date (so dividends count), or null when unknown. [closeThatDay] is the price the
+     * stock closed at on that date. Your actual buys are the shares you bought, so paying less than the close is a gain
+     * from day one, and the money they didn't spend stays as cash; the alternatives invest all of it at the close, in
+     * fractions of shares.
      */
-    fun compare(records: List<FactorRecord>, growth: (ticker: String, date: LocalDate) -> Double?): FactorComparison {
+    fun compare(
+        records: List<FactorRecord>,
+        closeThatDay: (ticker: String, date: LocalDate) -> Double?,
+        growth: (ticker: String, date: LocalDate) -> Double?,
+    ): FactorComparison {
         val missing = mutableSetOf<String>()
         fun valueOf(amounts: Map<String, Double>, date: LocalDate) = amounts.entries.sumOf { (ticker, amount) ->
             amount * (growth(ticker, date) ?: 1.0.also { missing += ticker })
@@ -75,7 +81,13 @@ object FactorBacktest {
                 val date = LocalDate.parse(record.date)
                 val cash = record.investment - record.totalSpent
                 when (strategy) {
-                    Strategy.ACTUAL -> valueOf(record.spent, date) + cash
+                    Strategy.ACTUAL -> {
+                        // Without prices the money counts as it was paid.
+                        val worthThatDay = record.spent.mapValues { (ticker, paid) ->
+                            closeThatDay(ticker, date)?.let { close -> record.shares.getValue(ticker) * close } ?: paid
+                        }
+                        valueOf(worthThatDay, date) + cash
+                    }
                     Strategy.INDEX -> valueOf(mapOf(INDEX to record.investment), date)
                     Strategy.EQUAL -> valueOf(record.weightsBefore.keys.associateWith { record.investment / record.weightsBefore.size }, date)
                     Strategy.PROPORTIONAL -> {
@@ -92,6 +104,6 @@ object FactorBacktest {
     }
 
     /** The adjusted close on [date], or the last one before it; the first close when the series starts later. */
-    fun closeOn(series: List<Pair<LocalDate, Double>>, date: LocalDate): Double? =
+    fun <Close> closeOn(series: List<Pair<LocalDate, Close>>, date: LocalDate): Close? =
         series.lastOrNull { it.first <= date }?.second ?: series.firstOrNull()?.second
 }

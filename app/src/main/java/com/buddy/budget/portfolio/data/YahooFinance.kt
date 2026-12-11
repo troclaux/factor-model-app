@@ -24,6 +24,9 @@ data class PriceTable(
     val prices: Array<DoubleArray>,
 )
 
+/** [adjusted] for dividends and splits, to measure returns; [traded] is the price the stock actually closed at that day. */
+data class DailyClose(val adjusted: Double, val traded: Double)
+
 object YahooFinance {
 
     /**
@@ -39,7 +42,7 @@ object YahooFinance {
         // Report every ticker that failed, not just the first.
         val failures = outcomes.mapNotNull { (_, outcome) -> outcome.exceptionOrNull()?.describe() }
         if (failures.isNotEmpty()) throw IllegalStateException(failures.joinToString("\n"))
-        val series = outcomes.associate { (ticker, outcome) -> ticker to outcome.getOrThrow() }
+        val series = outcomes.associate { (ticker, outcome) -> ticker to outcome.getOrThrow().mapValues { (_, close) -> close.adjusted } }
         val table = resample(align(tickers, series), frequency)
         if (table.dates.size < 3) {
             val coverage = series.map { (ticker, closes) -> "$ticker: " + tr("%d closes, %s to %s").format(closes.size, closes.keys.first(), closes.keys.last()) }
@@ -66,10 +69,14 @@ object YahooFinance {
      * [end] (exclusive). Yahoo quotes these in percent (4.25 = 4.25%).
      */
     suspend fun fetchRiskFreeRate(ticker: String, end: LocalDate): Double = withContext(Dispatchers.IO) {
-        fetchSeries(ticker, end.minusDays(30), end).values.last() / 100.0
+        fetchSeries(ticker, end.minusDays(30), end).values.last().adjusted / 100.0
     }
 
-    private fun fetchSeries(ticker: String, start: LocalDate, end: LocalDate): Map<LocalDate, Double> {
+    /** One ticker's daily closes in [start, end), oldest first. */
+    suspend fun fetchHistory(ticker: String, start: LocalDate, end: LocalDate): List<Pair<LocalDate, DailyClose>> =
+        withContext(Dispatchers.IO) { fetchSeries(ticker, start, end).toList() }
+
+    private fun fetchSeries(ticker: String, start: LocalDate, end: LocalDate): Map<LocalDate, DailyClose> {
         val period1 = start.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
         val period2 = end.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
         val url = URL(
@@ -83,7 +90,7 @@ object YahooFinance {
         }
     }
 
-    private fun downloadSeries(url: URL, end: LocalDate): Map<LocalDate, Double> {
+    private fun downloadSeries(url: URL, end: LocalDate): Map<LocalDate, DailyClose> {
         val connection = url.openConnection() as HttpURLConnection
         connection.setRequestProperty("User-Agent", "Mozilla/5.0")
         connection.useCaches = false
@@ -98,7 +105,11 @@ object YahooFinance {
         } finally {
             connection.disconnect()
         }
+        return parseSeries(body, status, end)
+    }
 
+    /** Reads the chart response. Yahoo divides past closes by later splits and bonus shares; [DailyClose.traded] undoes that. */
+    fun parseSeries(body: String, status: Int, end: LocalDate): Map<LocalDate, DailyClose> {
         val chart = runCatching { JsonParser.parseString(body).asJsonObject.getAsJsonObject("chart") }.getOrNull()
             ?: throw IllegalStateException(tr("unexpected response from Yahoo Finance") + " (HTTP $status)")
         val result = chart.get("result")?.takeIf { it.isJsonArray }?.asJsonArray?.firstOrNull()?.asJsonObject
@@ -108,15 +119,23 @@ object YahooFinance {
         }
         val timestamps = result.getAsJsonArray("timestamp")
             ?: throw IllegalStateException(tr("no data in the selected window"))
-        val closes = result.getAsJsonObject("indicators").getAsJsonArray("adjclose")[0].asJsonObject.getAsJsonArray("adjclose")
+        val indicators = result.getAsJsonObject("indicators")
+        val adjustedCloses = indicators.getAsJsonArray("adjclose")[0].asJsonObject.getAsJsonArray("adjclose")
+        val closes = indicators.getAsJsonArray("quote")[0].asJsonObject.getAsJsonArray("close")
         val offsetSeconds = result.getAsJsonObject("meta").get("gmtoffset")?.asInt ?: 0
 
-        val series = sortedMapOf<LocalDate, Double>()
+        fun dateOf(seconds: Long) = Instant.ofEpochSecond(seconds + offsetSeconds).atZone(ZoneOffset.UTC).toLocalDate()
+        val splits = result.getAsJsonObject("events")?.getAsJsonObject("splits")?.entrySet().orEmpty().map { (_, event) ->
+            val split = event.asJsonObject
+            dateOf(split.get("date").asLong) to split.get("numerator").asDouble / split.get("denominator").asDouble
+        }
+
+        val series = sortedMapOf<LocalDate, DailyClose>()
         for (index in 0 until timestamps.size()) {
-            val close = closes[index]
-            if (close.isJsonNull) continue
-            val date = Instant.ofEpochSecond(timestamps[index].asLong + offsetSeconds).atZone(ZoneOffset.UTC).toLocalDate()
-            if (date < end) series[date] = close.asDouble
+            if (adjustedCloses[index].isJsonNull || closes[index].isJsonNull) continue
+            val date = dateOf(timestamps[index].asLong)
+            val laterSplits = splits.filter { (splitDate, _) -> splitDate > date }.fold(1.0) { product, (_, ratio) -> product * ratio }
+            if (date < end) series[date] = DailyClose(adjustedCloses[index].asDouble, closes[index].asDouble * laterSplits)
         }
         if (series.isEmpty()) throw IllegalStateException(tr("no data in the selected window"))
         return series
