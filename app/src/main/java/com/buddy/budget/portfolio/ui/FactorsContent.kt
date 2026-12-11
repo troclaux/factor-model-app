@@ -241,7 +241,7 @@ private fun WhyCard(plan: FactorPlan, debug: FactorDebug) {
         )
         OutlinedButton(onClick = { copyToClipboard(context, FactorReport.insights(plan, debug)) }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.ContentCopy, contentDescription = null, Modifier.size(18.dp))
-            Text(tr("Copy explanations"), Modifier.padding(start = 8.dp))
+            Text(tr("Copy all explanations"), Modifier.padding(start = 8.dp))
         }
         plan.stocks.forEach { stock ->
             val expanded = stock.ticker in expandedTickers
@@ -255,6 +255,9 @@ private fun WhyCard(plan: FactorPlan, debug: FactorDebug) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(shortTicker(stock.ticker), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Text(score(stock.scores?.composite), style = MaterialTheme.typography.titleSmall)
+                    IconButton(onClick = { copyToClipboard(context, FactorReport.insights(plan, debug, listOf(stock))) }) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = tr("Copy explanation of %s").format(shortTicker(stock.ticker)), Modifier.size(18.dp))
+                    }
                     if (stock.metrics.isNotEmpty()) Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
                 }
                 FactorReport.why(plan, stock).forEachIndexed { index, line ->

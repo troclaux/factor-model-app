@@ -77,7 +77,7 @@ object FactorReport {
         }
 
         section(tr("Why each stock scored as it did")) {
-            append(whyEachStock(plan, debug))
+            append(whyEachStock(plan, debug, plan.stocks))
         }
 
         section(tr("Data")) {
@@ -90,8 +90,8 @@ object FactorReport {
         }
     }.trimEnd() + "\n"
 
-    /** The on-screen explanation of every score as text that makes sense on its own, to paste elsewhere. Holds no amounts. */
-    fun insights(plan: FactorPlan, debug: FactorDebug): String = buildString {
+    /** The on-screen explanation of the scores of [stocks] as text that makes sense on its own, to paste elsewhere. Holds no amounts. */
+    fun insights(plan: FactorPlan, debug: FactorDebug, stocks: List<StockPlan> = plan.stocks): String = buildString {
         appendLine(tr("Why each stock scored as it did"))
         appendLine(
             tr("Calculated on %s at %s with Fundamentus data, against %d liquid B3 stocks.")
@@ -99,12 +99,12 @@ object FactorReport {
         )
         appendLine(tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (beat the Ibovespa)."))
         appendLine()
-        append(whyEachStock(plan, debug))
+        append(whyEachStock(plan, debug, stocks))
     }.trimEnd() + "\n"
 
     /** Each stock's reasons, ratios against the market median, momentum closes and links. */
-    private fun whyEachStock(plan: FactorPlan, debug: FactorDebug): String = buildString {
-        plan.stocks.forEach { stock ->
+    private fun whyEachStock(plan: FactorPlan, debug: FactorDebug, stocks: List<StockPlan>): String = buildString {
+        stocks.forEach { stock ->
             val scores = stock.scores
             appendLine(
                 stock.ticker + if (scores == null) "" else " · ${tr("Score")} ${score(scores.composite).trim()} (V ${score(scores.value).trim()} · " +

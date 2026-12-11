@@ -56,6 +56,13 @@ class FactorReportTest {
     }
 
     @Test
+    fun insightsOfOneStockLeaveTheOthersOut() {
+        val text = FactorReport.insights(plan, debug, plan.stocks.filter { it.ticker == "GOOD3.SA" })
+        assertTrue(text, text.contains("GOOD3.SA · Score") && text.contains("2026-01-15"))
+        assertFalse(text, text.contains("LOSS3"))
+    }
+
+    @Test
     fun researchShowsNoShareCountsOrAmounts() {
         val rich = FactorModel.plan(mapOf("GOOD3.SA" to 4321.0), market, emptyMap(), null, emptyMap(), investment = 98765.0)
         val text = FactorReport.research(rich, debug) + FactorReport.insights(rich, debug)
