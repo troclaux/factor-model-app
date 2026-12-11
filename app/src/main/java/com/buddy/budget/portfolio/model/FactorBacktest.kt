@@ -48,6 +48,9 @@ object FactorBacktest {
 
     const val INDEX = "^BVSP"
 
+    /** A typed B3 code as Yahoo names it: "wege3" → "WEGE3.SA". */
+    fun tickerOf(text: String): String = text.trim().uppercase().let { if (it.isEmpty() || "." in it) it else "$it.SA" }
+
     /** The record of [orders]. Money planned for the month but not spent stays as cash; without a plan, only what was spent counts. */
     fun recordOf(date: LocalDate, orders: List<PlacedOrder>, planned: Double?, weightsBefore: Map<String, Double>): FactorRecord {
         val spent = orders.associate { it.ticker to it.shares * it.price }

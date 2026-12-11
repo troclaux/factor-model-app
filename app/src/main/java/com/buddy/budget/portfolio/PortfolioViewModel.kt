@@ -402,26 +402,30 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         if (!calculatingFactors && plannedAt.toLocalDate() != LocalDate.now()) calculateFactors()
     }
 
-    /** The stocks in My portfolio, which are the ones orders can be recorded for. */
-    val heldTickers: List<String> get() = factorHoldings(settings).keys.toList()
+    /** The stocks in My portfolio; empty when it is entered as weights, since orders need share counts to compare with. */
+    val heldTickers: List<String> get() = if (settings.current.mode == InputMode.SHARES) factorHoldings(settings).keys.toList() else emptyList()
 
     /**
      * Saves the buys you made so they can be compared later. [plan] is the one they came from, or null for orders typed
-     * on their own; the weights you held then come from the plan, or from that day's closes. [onSaved] runs on success.
+     * on their own; the weights you held then come from the plan, or from that day's closes. [edited] is the record these
+     * orders replace. [onSaved] runs on success.
      */
-    fun recordFactorOrders(date: LocalDate, orders: List<PlacedOrder>, plan: FactorPlan?, onSaved: () -> Unit) {
+    fun recordFactorOrders(date: LocalDate, orders: List<PlacedOrder>, plan: FactorPlan?, edited: FactorRecord?, onSaved: () -> Unit) {
         val holdings = factorHoldings(settings)
         recordingOrders = true
         viewModelScope.launch {
             try {
-                val weightsBefore = if (plan != null && date == factorPlannedAt?.toLocalDate()) {
-                    plan.stocks.filter { it.price != null }.associate { it.ticker to it.currentWeight }
-                } else {
-                    weightsOn(date, holdings)
+                val weightsBefore = when {
+                    edited != null && date.toString() == edited.date -> edited.weightsBefore
+                    plan != null && date == factorPlannedAt?.toLocalDate() ->
+                        plan.stocks.filter { it.price != null }.associate { it.ticker to it.currentWeight }
+                    else -> weightsOn(date, holdings)
                 }
-                val record = FactorBacktest.recordOf(date, orders, plan?.investment, weightsBefore)
+                // An edited record keeps the month's money if part of it had been left as cash.
+                val planned = plan?.investment ?: edited?.let { saved -> saved.investment.takeIf { it - saved.totalSpent > 0.005 } }
+                val record = FactorBacktest.recordOf(date, orders, planned, weightsBefore)
                 Log.i(TAG, "Factors: recorded $record")
-                update { it.copy(factorRecords = (it.factorRecords + record).sortedBy { saved -> saved.date }) }
+                update { it.copy(factorRecords = (it.factorRecords - setOfNotNull(edited) + record).sortedBy { saved -> saved.date }) }
                 factorComparison = null
                 onSaved()
             } catch (exception: DownloadException) {

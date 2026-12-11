@@ -53,6 +53,12 @@ class FactorBacktestTest {
     }
 
     @Test
+    fun completesTypedTickers() {
+        assertEquals("WEGE3.SA", FactorBacktest.tickerOf(" wege3 "))
+        assertEquals("WEGE3.SA", FactorBacktest.tickerOf("WEGE3.SA"))
+    }
+
+    @Test
     fun usesEachRecordsOwnDate() {
         val february = january.copy(date = "2026-02-15")
         val comparison = FactorBacktest.compare(listOf(january, february), closes) { _, date -> if (date.monthValue == 1) 2.0 else 1.0 }
