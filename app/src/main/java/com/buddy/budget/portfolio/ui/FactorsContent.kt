@@ -238,7 +238,7 @@ private fun FactorReportActions(plan: FactorPlan, debug: FactorDebug) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var exportingPdf by remember { mutableStateOf(false) }
-    fun report() = FactorReport.text(plan, debug)
+    fun report() = FactorReport.research(plan, debug)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
@@ -261,9 +261,9 @@ private fun FactorReportActions(plan: FactorPlan, debug: FactorDebug) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { copyToClipboard(context, report()) }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null, Modifier.size(18.dp))
-                Text(tr("Copy report"), Modifier.padding(start = 8.dp))
+                Text(tr("Copy for research"), Modifier.padding(start = 8.dp))
             }
-            OutlinedButton(onClick = { shareText(context, report(), "factor_orders.txt") }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { shareText(context, report(), "factor_research.txt") }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Share, contentDescription = null, Modifier.size(18.dp))
                 Text(tr("Share"), Modifier.padding(start = 8.dp))
             }

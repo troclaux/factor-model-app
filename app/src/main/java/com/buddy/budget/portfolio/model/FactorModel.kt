@@ -36,6 +36,23 @@ data class FactorDebug(
     val priceErrors: Map<String, String>,
 )
 
+enum class FactorGroup { VALUE, PROFITABILITY, SIZE }
+
+/** A ratio scored against the liquid market. [of] is null when the stock has no figure for it. */
+enum class Metric(val group: FactorGroup, val lowerIsBetter: Boolean, val of: (StockFundamentals) -> Double?) {
+    EARNINGS_YIELD(FactorGroup.VALUE, false, { it.earningsYield }),
+    BOOK_TO_PRICE(FactorGroup.VALUE, false, { it.bookToPrice }),
+    EBIT_TO_EV(FactorGroup.VALUE, false, { it.ebitToEv }),
+    GROSS_PROFIT_TO_ASSETS(FactorGroup.PROFITABILITY, false, { it.grossProfitToAssets }),
+    ROE(FactorGroup.PROFITABILITY, false, { it.roe }),
+    ROIC(FactorGroup.PROFITABILITY, false, { it.roic }),
+    NET_DEBT_TO_EQUITY(FactorGroup.PROFITABILITY, true, { it.netDebtToEquity }),
+    MARKET_CAP(FactorGroup.SIZE, true, { it.marketCap }),
+}
+
+/** One of a stock's ratios and its percentile in the liquid market, where 1 is always the best. */
+data class MetricScore(val metric: Metric, val value: Double, val score: Double)
+
 /** Scores in [0, 1]; null when nothing could be measured for that factor. */
 data class FactorScores(
     val value: Double?,
@@ -50,6 +67,8 @@ data class StockPlan(
     val ticker: String,
     val status: FactorStatus,
     val scores: FactorScores?,
+    /** The ratios behind the value, profitability and size scores; those without a figure are left out. */
+    val metrics: List<MetricScore>,
     /** The ratios the scores came from; null when the data source does not list the stock. */
     val fundamentals: StockFundamentals?,
     /** The stock's 12-1 return; null when its prices could not be fetched. */
@@ -71,6 +90,8 @@ data class FactorPlan(
     val marketSize: Int,
     /** The Ibovespa's 12-1 return, the bar for the momentum score. */
     val indexMomentum: Double?,
+    /** Each ratio's median among the liquid stocks. */
+    val marketMedians: Map<Metric, Double>,
     /** Market value of the holdings before this month's orders. */
     val currentValue: Double,
 ) {
@@ -90,6 +111,7 @@ object FactorModel {
         val shares: Double,
         val status: FactorStatus,
         val scores: FactorScores?,
+        val metrics: List<MetricScore>,
         val price: Double?,
         val fundamentals: StockFundamentals?,
         val momentumReturn: Double?,
@@ -112,6 +134,12 @@ object FactorModel {
         return (below + 0.5 * equal) / reference.size
     }
 
+    private fun median(values: List<Double>): Double? {
+        if (values.isEmpty()) return null
+        val sorted = values.sorted()
+        return (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
+    }
+
     fun isJunk(stock: StockFundamentals): Boolean = (stock.earningsYield ?: 0.0) <= 0.0 || stock.equity <= 0.0
 
     /**
@@ -131,30 +159,28 @@ object FactorModel {
     ): FactorPlan {
         val reference = market.filter { it.liquidity >= MIN_LIQUIDITY && it.price > 0 }
         val byTicker = market.associateBy { it.ticker }
-        val earningsYields = reference.mapNotNull { it.earningsYield }
-        val booksToPrice = reference.mapNotNull { it.bookToPrice }
-        val ebitsToEv = reference.mapNotNull { it.ebitToEv }
-        val grossProfits = reference.mapNotNull { it.grossProfitToAssets }
-        val roes = reference.map { it.roe }
-        val roics = reference.mapNotNull { it.roic }
-        val lowDebts = reference.mapNotNull { it.netDebtToEquity?.let { debt -> -debt } }
-        val smallness = reference.mapNotNull { it.marketCap?.let { cap -> -cap } }
+        val referenceValues = Metric.entries.associateWith { metric -> reference.mapNotNull(metric.of) }
+        val medians = referenceValues.mapNotNull { (metric, values) -> median(values)?.let { metric to it } }.toMap()
 
-        fun averagePercentile(pairs: List<Pair<Double?, List<Double>>>): Double? =
-            pairs.mapNotNull { (value, values) -> value?.let { percentile(it, values) } }.takeIf { it.isNotEmpty() }?.average()
+        fun scoreOf(metric: Metric, value: Double): Double {
+            val values = referenceValues.getValue(metric)
+            return if (metric.lowerIsBetter) percentile(-value, values.map { -it }) else percentile(value, values)
+        }
 
         val held = holdings.filterValues { it > 0 }
         val drafts = held.map { (ticker, shares) ->
             val stock = byTicker[ticker.uppercase().removeSuffix(".SA")]
             val price = latestPrices[ticker]?.takeIf { it > 0 } ?: stock?.price?.takeIf { it > 0 }
             val stockMomentum = momentum[ticker]
+            val metrics = stock?.let { found ->
+                Metric.entries.mapNotNull { metric -> metric.of(found)?.let { MetricScore(metric, it, scoreOf(metric, it)) } }
+            }.orEmpty()
+            fun groupScore(group: FactorGroup) = metrics.filter { it.metric.group == group }.map { it.score }.takeIf { it.isNotEmpty() }?.average()
             val scores = stock?.let {
                 FactorScores(
-                    value = averagePercentile(listOf(it.earningsYield to earningsYields, it.bookToPrice to booksToPrice, it.ebitToEv to ebitsToEv)),
-                    profitability = averagePercentile(
-                        listOf(it.grossProfitToAssets to grossProfits, it.roe to roes, it.roic to roics, it.netDebtToEquity?.let { debt -> -debt } to lowDebts),
-                    ),
-                    size = averagePercentile(listOf(it.marketCap?.let { cap -> -cap } to smallness)),
+                    value = groupScore(FactorGroup.VALUE),
+                    profitability = groupScore(FactorGroup.PROFITABILITY),
+                    size = groupScore(FactorGroup.SIZE),
                     momentum = if (stockMomentum != null && indexMomentum != null) (if (stockMomentum > indexMomentum) 1.0 else 0.0) else null,
                 )
             }
@@ -163,7 +189,7 @@ object FactorModel {
                 isJunk(stock) -> FactorStatus.JUNK
                 else -> FactorStatus.OK
             }
-            Draft(ticker, shares, status, scores, price, stock, stockMomentum)
+            Draft(ticker, shares, status, scores, metrics, price, stock, stockMomentum)
         }
 
         val scoreSum = drafts.filter { it.status == FactorStatus.OK }.sumOf { it.scores!!.composite!! }
@@ -196,6 +222,7 @@ object FactorModel {
                 ticker = draft.ticker,
                 status = draft.status,
                 scores = draft.scores,
+                metrics = draft.metrics,
                 fundamentals = draft.fundamentals,
                 momentumReturn = draft.momentumReturn,
                 sharesHeld = draft.shares,
@@ -208,6 +235,6 @@ object FactorModel {
             )
         }.sortedWith(compareByDescending<StockPlan> { it.status == FactorStatus.OK }.thenByDescending { it.scores?.composite ?: -1.0 })
 
-        return FactorPlan(stocks, investment, spent, reference.size, indexMomentum, currentTotal)
+        return FactorPlan(stocks, investment, spent, reference.size, indexMomentum, medians, currentTotal)
     }
 }

@@ -71,6 +71,18 @@ class FactorModelTest {
     }
 
     @Test
+    fun metricsCarryTheirScoreAndTheMarketMedian() {
+        val market = listOf(stock("AAAA3", roe = 0.1, marketCap = 1e9), stock("BBBB3", roe = 0.2, marketCap = 2e9), stock("CCCC3", roe = 0.6, marketCap = 9e9))
+        val plan = FactorModel.plan(mapOf("AAAA3.SA" to 1.0), market, emptyMap(), null, emptyMap(), 0.0)
+        assertEquals(0.2, plan.marketMedians.getValue(Metric.ROE), 1e-9)
+        assertEquals(2e9, plan.marketMedians.getValue(Metric.MARKET_CAP), 1e-3)
+        val scores = plan.stocks.single().metrics.associate { it.metric to it.score }
+        assertEquals(0.5 / 3, scores.getValue(Metric.ROE), 1e-9)
+        // The smallest company gets the best size score.
+        assertEquals(2.5 / 3, scores.getValue(Metric.MARKET_CAP), 1e-9)
+    }
+
+    @Test
     fun momentumIsOneWhenTheStockBeatTheIndex() {
         val market = listOf(stock("UPUP3"), stock("DOWN3"))
         val plan = FactorModel.plan(

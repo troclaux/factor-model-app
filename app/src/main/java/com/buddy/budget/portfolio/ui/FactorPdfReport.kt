@@ -7,6 +7,7 @@ import com.buddy.budget.portfolio.model.FactorDebug
 import com.buddy.budget.portfolio.model.FactorPlan
 import com.buddy.budget.portfolio.model.FactorReport
 import com.buddy.budget.portfolio.model.Glossary
+import com.buddy.budget.portfolio.model.Metric
 import com.buddy.budget.portfolio.model.MissingMetrics
 import com.buddy.budget.portfolio.model.percent
 import com.buddy.budget.portfolio.model.shareCount
@@ -35,9 +36,9 @@ class FactorPdfReport(
         orders()
         scores()
         ratios()
+        why()
         weights()
         allocationPies()
-        notes()
         sources()
         bookNote()
         glossary()
@@ -98,36 +99,43 @@ class FactorPdfReport(
 
     private fun ratios() {
         section(tr("Ratios behind the scores"))
-        table(
-            headers = listOf(tr("Asset"), "E/P", "B/P", "EBIT/EV", tr("Mkt cap (R$ bn)"), "12-1"),
-            rows = plan.stocks.map { stock ->
-                val ratios = stock.fundamentals
-                listOf(
-                    shortTicker(stock.ticker),
-                    ratio(ratios?.earningsYield),
-                    ratio(ratios?.bookToPrice),
-                    ratio(ratios?.ebitToEv),
-                    ratios?.marketCap?.let { "%,.1f".format(it / 1e9) } ?: "–",
-                    ratio(stock.momentumReturn),
-                )
-            },
-        )
+        paragraph(tr("Each ratio with its score from 0 to 1 in brackets. The first row is the median of the liquid B3 market."))
+        metricTable(listOf(Metric.EARNINGS_YIELD, Metric.BOOK_TO_PRICE, Metric.EBIT_TO_EV, Metric.MARKET_CAP))
+        cursor += 8f
+        metricTable(listOf(Metric.GROSS_PROFIT_TO_ASSETS, Metric.ROE, Metric.ROIC, Metric.NET_DEBT_TO_EQUITY))
         cursor += 8f
         table(
-            headers = listOf(tr("Asset"), "GP/A", "ROE", "ROIC", tr("Net debt / equity"), tr("Equity (R$ bn)"), tr("Liquidity (R$ m/day)")),
+            headers = listOf(tr("Asset"), "12-1", tr("Equity (R$ bn)"), tr("Liquidity (R$ m/day)")),
             rows = plan.stocks.map { stock ->
-                val ratios = stock.fundamentals
                 listOf(
                     shortTicker(stock.ticker),
-                    ratio(ratios?.grossProfitToAssets),
-                    ratio(ratios?.roe),
-                    ratio(ratios?.roic),
-                    ratios?.netDebtToEquity?.let { "%.2f".format(it) } ?: "–",
-                    ratios?.equity?.let { "%,.1f".format(it / 1e9) } ?: "–",
-                    ratios?.liquidity?.let { "%,.1f".format(it / 1e6) } ?: "–",
+                    stock.momentumReturn?.percent(1) ?: "–",
+                    stock.fundamentals?.equity?.let { "%,.1f".format(it / 1e9) } ?: "–",
+                    stock.fundamentals?.liquidity?.let { "%,.1f".format(it / 1e6) } ?: "–",
                 )
             },
         )
+    }
+
+    private fun metricTable(metrics: List<Metric>) = table(
+        headers = listOf(tr("Asset")) + metrics.map { FactorReport.metricLabel(it) },
+        rows = listOf(listOf(tr("Market median")) + metrics.map { metric -> plan.marketMedians[metric]?.let { FactorReport.metricValue(metric, it) } ?: "–" }) +
+            plan.stocks.map { stock ->
+                listOf(shortTicker(stock.ticker)) + metrics.map { metric ->
+                    stock.metrics.find { it.metric == metric }?.let { "${FactorReport.metricValue(metric, it.value)} (${FactorReport.score(it.score).trim()})" } ?: "–"
+                }
+            },
+    )
+
+    private fun why() {
+        section(tr("Why each stock scored as it did"))
+        plan.stocks.forEach { stock ->
+            // Keep the ticker with at least its first lines.
+            ensure(50f)
+            paragraph(shortTicker(stock.ticker), size = 10f, color = TEXT, bold = true)
+            FactorReport.why(plan, stock).forEach { paragraph("•  $it", color = TEXT) }
+            cursor += 4f
+        }
     }
 
     private fun weights() {
@@ -161,13 +169,6 @@ class FactorPdfReport(
         }
     }
 
-    private fun notes() {
-        val notes = FactorReport.notes(plan)
-        if (notes.isEmpty()) return
-        section(tr("Notes"))
-        notes.forEach { paragraph("•  $it", color = ERROR) }
-    }
-
     private fun sources() {
         section(tr("Where to look each stock up"))
         FactorReport.sources(plan).forEach { paragraph("•  $it", color = TEXT) }
@@ -191,8 +192,6 @@ class FactorPdfReport(
             cursor += explanation.height + 8f
         }
     }
-
-    private fun ratio(value: Double?) = value?.percent(1) ?: "–"
 }
 
 /** Writes the factor PDF off the main thread, then shares it. */
