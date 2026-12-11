@@ -27,6 +27,7 @@ import com.buddy.budget.portfolio.model.FactorRecord
 import com.buddy.budget.portfolio.model.Frequency
 import com.buddy.budget.portfolio.model.InputMode
 import com.buddy.budget.portfolio.model.PeriodMode
+import com.buddy.budget.portfolio.model.PlacedOrder
 import com.buddy.budget.portfolio.model.PortfolioInput
 import com.buddy.budget.portfolio.model.PortfolioSettings
 import com.buddy.budget.portfolio.model.parseDate
@@ -87,6 +88,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     var factorComparison by mutableStateOf<FactorComparison?>(null)
         private set
     var comparingFactors by mutableStateOf(false)
+        private set
+    var recordingOrders by mutableStateOf(false)
         private set
     /** The holdings and amount the shown factor result was calculated with. */
     private var factorInputs by mutableStateOf<Pair<Map<String, Double>, Double?>?>(null)
@@ -399,21 +402,55 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         if (!calculatingFactors && plannedAt.toLocalDate() != LocalDate.now()) calculateFactors()
     }
 
-    /** Saves the shown plan's buys, with the shares you actually bought, so they can be compared later. */
-    fun recordFactorOrders(sharesBought: Map<String, Int>) {
-        val plan = factorPlan ?: return
-        val prices = plan.stocks.associate { it.ticker to it.price }
-        val bought = sharesBought.filterValues { it > 0 }
-        val record = FactorRecord(
-            date = (factorPlannedAt ?: LocalDateTime.now()).toLocalDate().toString(),
-            investment = plan.investment,
-            shares = bought,
-            spent = bought.mapValues { (ticker, shares) -> shares * (prices[ticker] ?: 0.0) },
-            weightsBefore = plan.stocks.filter { it.price != null }.associate { it.ticker to it.currentWeight },
-        )
-        Log.i(TAG, "Factors: recorded $record")
-        update { it.copy(factorRecords = it.factorRecords + record) }
-        factorComparison = null
+    /** The stocks in My portfolio, which are the ones orders can be recorded for. */
+    val heldTickers: List<String> get() = factorHoldings(settings).keys.toList()
+
+    /**
+     * Saves the buys you made so they can be compared later. [plan] is the one they came from, or null for orders typed
+     * on their own; the weights you held then come from the plan, or from that day's closes. [onSaved] runs on success.
+     */
+    fun recordFactorOrders(date: LocalDate, orders: List<PlacedOrder>, plan: FactorPlan?, onSaved: () -> Unit) {
+        val holdings = factorHoldings(settings)
+        recordingOrders = true
+        viewModelScope.launch {
+            try {
+                val weightsBefore = if (plan != null && date == factorPlannedAt?.toLocalDate()) {
+                    plan.stocks.filter { it.price != null }.associate { it.ticker to it.currentWeight }
+                } else {
+                    weightsOn(date, holdings)
+                }
+                val record = FactorBacktest.recordOf(date, orders, plan?.investment, weightsBefore)
+                Log.i(TAG, "Factors: recorded $record")
+                update { it.copy(factorRecords = (it.factorRecords + record).sortedBy { saved -> saved.date }) }
+                factorComparison = null
+                onSaved()
+            } catch (exception: DownloadException) {
+                Log.e(TAG, "Could not record orders of $date", exception)
+                downloadFailure = exception.message
+            } finally {
+                recordingOrders = false
+            }
+        }
+    }
+
+    /** Each holding's share of the portfolio at the closes of [date]. Stocks without prices are left out, with a warning. */
+    private suspend fun weightsOn(date: LocalDate, holdings: Map<String, Double>): Map<String, Double> {
+        val outcomes = coroutineScope {
+            holdings.keys.map { ticker ->
+                // Two weeks back, so holidays still leave enough closes.
+                async { ticker to runCatching { YahooFinance.fetchPrices(listOf(ticker), date.minusDays(14), date.plusDays(1), Frequency.DAILY) } }
+            }.awaitAll()
+        }
+        val failures = outcomes.mapNotNull { (_, outcome) -> outcome.exceptionOrNull()?.describe() }.joinToString("\n")
+        val values = outcomes.mapNotNull { (ticker, outcome) ->
+            outcome.getOrNull()?.let { ticker to holdings.getValue(ticker) * it.prices.last()[0] }
+        }.toMap()
+        // Without any weights there is nothing to compare the orders against later.
+        if (values.isEmpty()) {
+            obtaining(tr("the closing prices of your stocks on %s from Yahoo Finance").format(date)) { throw IllegalStateException(failures) }
+        }
+        if (failures.isNotEmpty()) error = tr("Orders saved. These stocks had no prices, so the comparisons leave them out:") + "\n" + failures
+        return values.mapValues { (_, value) -> value / values.values.sum() }
     }
 
     fun deleteFactorRecord(record: FactorRecord) {

@@ -48,6 +48,19 @@ class FactorBacktestTest {
     }
 
     @Test
+    fun recordsOrdersAtThePricePaid() {
+        val date = LocalDate.of(2026, 1, 15)
+        val orders = listOf(PlacedOrder("AAAA3.SA", 3, 10.5), PlacedOrder("BBBB3.SA", 2, 20.0))
+        val planned = FactorBacktest.recordOf(date, orders, planned = 100.0, weightsBefore = mapOf("AAAA3.SA" to 1.0))
+        assertEquals("2026-01-15", planned.date)
+        assertEquals(mapOf("AAAA3.SA" to 31.5, "BBBB3.SA" to 40.0), planned.spent)
+        assertEquals(100.0, planned.investment, 0.0)
+        // Without a plan, or when more was spent than planned, the money invested is what was spent.
+        assertEquals(71.5, FactorBacktest.recordOf(date, orders, null, emptyMap()).investment, 1e-9)
+        assertEquals(71.5, FactorBacktest.recordOf(date, orders, 50.0, emptyMap()).investment, 1e-9)
+    }
+
+    @Test
     fun closeOnTakesTheLastCloseAtOrBeforeTheDate() {
         val closes = listOf(LocalDate.of(2026, 1, 9) to 10.0, LocalDate.of(2026, 1, 12) to 11.0, LocalDate.of(2026, 1, 16) to 12.0)
         assertEquals(11.0, FactorBacktest.closeOn(closes, LocalDate.of(2026, 1, 15))!!, 0.0)

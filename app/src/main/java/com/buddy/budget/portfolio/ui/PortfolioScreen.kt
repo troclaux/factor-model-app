@@ -358,7 +358,7 @@ fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, onSelect:
 /** A read-only date field (yyyy-MM-dd) that opens a date picker when tapped. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(label: String, value: String, onChange: (String) -> Unit) {
+internal fun DateField(label: String, value: String, onChange: (String) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     LaunchedEffect(interactionSource) {

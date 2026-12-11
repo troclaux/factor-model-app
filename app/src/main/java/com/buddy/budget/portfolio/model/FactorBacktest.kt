@@ -18,6 +18,9 @@ data class FactorRecord(
     val totalSpent: Double get() = spent.values.sum()
 }
 
+/** One buy as it was filled. */
+data class PlacedOrder(val ticker: String, val shares: Int, val price: Double)
+
 /** What the same monthly money would be worth today under each way of investing it. */
 enum class Strategy(val englishLabel: String) {
     ACTUAL("Your factor buys"),
@@ -44,6 +47,18 @@ data class FactorComparison(
 object FactorBacktest {
 
     const val INDEX = "^BVSP"
+
+    /** The record of [orders]. Money planned for the month but not spent stays as cash; without a plan, only what was spent counts. */
+    fun recordOf(date: LocalDate, orders: List<PlacedOrder>, planned: Double?, weightsBefore: Map<String, Double>): FactorRecord {
+        val spent = orders.associate { it.ticker to it.shares * it.price }
+        return FactorRecord(
+            date = date.toString(),
+            investment = maxOf(planned ?: 0.0, spent.values.sum()),
+            shares = orders.associate { it.ticker to it.shares },
+            spent = spent,
+            weightsBefore = weightsBefore,
+        )
+    }
 
     /**
      * Values every record's money today under each strategy. [growth] is the adjusted close today divided by the
