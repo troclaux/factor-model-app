@@ -77,21 +77,7 @@ object FactorReport {
         }
 
         section(tr("Why each stock scored as it did")) {
-            plan.stocks.forEach { stock ->
-                appendLine(stock.ticker)
-                why(plan, stock).forEach { appendLine("- $it") }
-                if (stock.metrics.isNotEmpty()) {
-                    appendLine("  ${tr("Metric").padEnd(28)} ${tr("Value").padStart(12)} ${tr("Market median").padStart(18)} ${tr("Score").padStart(6)}")
-                    stock.metrics.forEach { entry ->
-                        val median = plan.marketMedians[entry.metric]?.let { metricValue(entry.metric, it) } ?: "–"
-                        appendLine("  ${metricLabel(entry.metric).padEnd(28)} ${metricValue(entry.metric, entry.value).padStart(12)} ${median.padStart(18)} ${score(entry.score)}")
-                    }
-                }
-                momentumCloses(stock.ticker, debug)?.let { appendLine("  $it") }
-                appendLine(source(stock.ticker).prependIndent("  "))
-                appendLine()
-            }
-            momentumCloses(FactorBacktest.INDEX, debug)?.let { appendLine("${FactorBacktest.INDEX}: $it") }
+            append(whyEachStock(plan, debug))
         }
 
         section(tr("Data")) {
@@ -103,6 +89,41 @@ object FactorReport {
             Glossary.factors.forEach { appendLine("- ${it.term}: ${it.explanation}") }
         }
     }.trimEnd() + "\n"
+
+    /** The on-screen explanation of every score as text that makes sense on its own, to paste elsewhere. Holds no amounts. */
+    fun insights(plan: FactorPlan, debug: FactorDebug): String = buildString {
+        appendLine(tr("Why each stock scored as it did"))
+        appendLine(
+            tr("Calculated on %s at %s with Fundamentus data, against %d liquid B3 stocks.")
+                .format(debug.fetchedAt.toLocalDate(), debug.fetchedAt.toLocalTime(), plan.marketSize),
+        )
+        appendLine(tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (beat the Ibovespa)."))
+        appendLine()
+        append(whyEachStock(plan, debug))
+    }.trimEnd() + "\n"
+
+    /** Each stock's reasons, ratios against the market median, momentum closes and links. */
+    private fun whyEachStock(plan: FactorPlan, debug: FactorDebug): String = buildString {
+        plan.stocks.forEach { stock ->
+            val scores = stock.scores
+            appendLine(
+                stock.ticker + if (scores == null) "" else " · ${tr("Score")} ${score(scores.composite).trim()} (V ${score(scores.value).trim()} · " +
+                    "P ${score(scores.profitability).trim()} · S ${score(scores.size).trim()} · M ${score(scores.momentum).trim()})",
+            )
+            why(plan, stock).forEach { appendLine("- $it") }
+            if (stock.metrics.isNotEmpty()) {
+                appendLine("  ${tr("Metric").padEnd(28)} ${tr("Value").padStart(12)} ${tr("Market median").padStart(18)} ${tr("Score").padStart(6)}")
+                stock.metrics.forEach { entry ->
+                    val median = plan.marketMedians[entry.metric]?.let { metricValue(entry.metric, it) } ?: "–"
+                    appendLine("  ${metricLabel(entry.metric).padEnd(28)} ${metricValue(entry.metric, entry.value).padStart(12)} ${median.padStart(18)} ${score(entry.score)}")
+                }
+            }
+            momentumCloses(stock.ticker, debug)?.let { appendLine("  $it") }
+            appendLine(source(stock.ticker).prependIndent("  "))
+            appendLine()
+        }
+        momentumCloses(FactorBacktest.INDEX, debug)?.let { appendLine("${FactorBacktest.INDEX}: $it") }
+    }
 
     private fun researchChecks() = listOf(
         tr("One-off profits or losses in the last 12 months that make E/P, ROE or ROIC look better or worse than the normal business."),

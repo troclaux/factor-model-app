@@ -107,7 +107,7 @@ fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
             item { OrdersCard(plan) }
             if (plan.stocks.any { it.sharesToBuy > 0 } && !viewModel.factorPlanOutdated) item { RecordOrdersButton(viewModel, plan) }
             item { ScoresCard(plan) }
-            item { WhyCard(plan) }
+            viewModel.factorDebug?.let { debug -> item { WhyCard(plan, debug) } }
         }
         if (viewModel.settings.factorRecords.isNotEmpty() || viewModel.heldTickers.isNotEmpty()) item { TrackRecordCard(viewModel) }
         item { BookNoteCard() }
@@ -230,7 +230,8 @@ private fun ScoresCard(plan: FactorPlan) {
 
 /** What drove each stock's score, as in the report. Tapping a stock shows its ratios against the market's. */
 @Composable
-private fun WhyCard(plan: FactorPlan) {
+private fun WhyCard(plan: FactorPlan, debug: FactorDebug) {
+    val context = LocalContext.current
     var expandedTickers by rememberSaveable { mutableStateOf(listOf<String>()) }
     SectionCard(tr("Why each stock scored as it did")) {
         Text(
@@ -238,6 +239,10 @@ private fun WhyCard(plan: FactorPlan) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        OutlinedButton(onClick = { copyToClipboard(context, FactorReport.insights(plan, debug)) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.ContentCopy, contentDescription = null, Modifier.size(18.dp))
+            Text(tr("Copy explanations"), Modifier.padding(start = 8.dp))
+        }
         plan.stocks.forEach { stock ->
             val expanded = stock.ticker in expandedTickers
             HorizontalDivider()

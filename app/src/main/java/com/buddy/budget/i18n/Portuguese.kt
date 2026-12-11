@@ -629,4 +629,5 @@ internal val portuguese: Map<String, String> = mapOf(
     "Another stock" to "Outra ação",
     "Tap a stock to compare its ratios with the median of the liquid B3 market." to "Toque em uma ação para comparar seus indicadores com a mediana do mercado líquido da B3.",
     "Median" to "Mediana",
+    "Copy explanations" to "Copiar explicações",
 )

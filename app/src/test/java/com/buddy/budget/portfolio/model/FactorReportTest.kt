@@ -43,9 +43,22 @@ class FactorReportTest {
     }
 
     @Test
+    fun insightsExplainEveryStockAndMatchTheResearchReport() {
+        val text = FactorReport.insights(plan, debug)
+        assertTrue(text, text.contains("2026-01-15"))
+        plan.stocks.forEach { stock ->
+            assertTrue(text, text.contains("${stock.ticker} · Score"))
+            FactorReport.why(plan, stock).forEach { assertTrue(text, text.contains("- $it")) }
+        }
+        assertTrue(text, text.contains("Market median"))
+        // The same explanations as the full report, below the introduction.
+        assertTrue(FactorReport.research(plan, debug).contains(text.substringAfter("\n\n").trim()))
+    }
+
+    @Test
     fun researchShowsNoShareCountsOrAmounts() {
         val rich = FactorModel.plan(mapOf("GOOD3.SA" to 4321.0), market, emptyMap(), null, emptyMap(), investment = 98765.0)
-        val text = FactorReport.research(rich, debug)
+        val text = FactorReport.research(rich, debug) + FactorReport.insights(rich, debug)
         // Held 4,321 shares worth 43,210; the 98,765 buys 9,876 shares for 98,760.
         listOf("4321", "43,210", "43210", "98,765", "98765", "9876", "98,760").forEach { amount -> assertFalse(amount, text.contains(amount)) }
     }
