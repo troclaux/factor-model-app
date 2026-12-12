@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
 
 class FactorModelTest {
 
@@ -23,11 +25,18 @@ class FactorModelTest {
     ) = StockFundamentals(ticker, price, earningsYield, bookToPrice, ebitToEv, grossProfitToAssets, roe, roic, netDebtToEquity, equity, marketCap, liquidity)
 
     @Test
-    fun momentumSkipsTheLatestMonth() {
-        // 14 closes: the one 12 months before last month is 100, last month's is 120, the latest (skipped) is 500.
-        val closes = listOf(90.0, 100.0) + List(10) { 110.0 } + listOf(120.0, 500.0)
-        assertEquals(0.2, FactorModel.momentum12to1(closes)!!, 1e-9)
-        assertNull(FactorModel.momentum12to1(List(12) { 1.0 }))
+    fun momentumSkipsAFullMonthOnAnyDay() {
+        // End of Nov 2025 is 100, end of Oct 2026 is 120, end of Nov 2026 (the skipped month) is 500.
+        val prices = listOf(100.0) + List(10) { 110.0 } + listOf(120.0, 500.0)
+        val completed = prices.mapIndexed { month, price -> YearMonth.of(2025, 11).plusMonths(month.toLong()).atEndOfMonth() to price }
+        // On the 1st before trading there is no December close yet; later there is one and it must not shift the window.
+        assertEquals(0.2, FactorModel.momentum12to1(completed, LocalDate.of(2026, 12, 1))!!, 1e-9)
+        listOf(1, 12, 31).forEach { day ->
+            val today = LocalDate.of(2026, 12, day)
+            assertEquals(0.2, FactorModel.momentum12to1(completed + (today to 900.0), today)!!, 1e-9)
+        }
+        val today = LocalDate.of(2026, 12, 12)
+        assertNull(FactorModel.momentum12to1(completed.drop(1) + (today to 900.0), today))
     }
 
     @Test

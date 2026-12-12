@@ -164,9 +164,9 @@ object FactorReport {
 
     /** The two closes a 12-1 return is calculated from. */
     private fun momentumCloses(ticker: String, debug: FactorDebug): String? {
-        val series = debug.closes[ticker]?.takeIf { it.size >= 13 } ?: return null
-        val (firstDate, firstClose) = series[series.size - 13]
-        val (lastDate, lastClose) = series[series.size - 2]
+        val (first, last) = FactorModel.momentumWindow(debug.closes[ticker].orEmpty(), debug.fetchedAt.toLocalDate()) ?: return null
+        val (firstDate, firstClose) = first
+        val (lastDate, lastClose) = last
         return tr("12-1 closes: %s on %s, %s on %s").format(money(firstClose), firstDate, money(lastClose), lastDate)
     }
 
@@ -213,7 +213,7 @@ object FactorReport {
             debug.priceErrors.forEach { (ticker, message) -> appendLine("  ${tr("No prices for %s: %s").format(ticker, message)}") }
         }
 
-        section(tr("Month-end closes (12-1 uses the 2nd-to-last and the 13th-to-last)")) {
+        section(tr("Month-end closes (12-1 uses the 2nd-to-last and the 13th-to-last completed months)")) {
             debug.closes.forEach { (ticker, series) ->
                 appendLine("$ticker:")
                 series.forEach { (date, close) -> appendLine("  $date  ${"%.4f".format(close)}") }

@@ -1,5 +1,7 @@
 package com.buddy.budget.portfolio.model
 
+import java.time.LocalDate
+
 /**
  * One B3 stock's ratios. Ratios are decimals (0.25 = 25%); null means not available (e.g. a bank has no
  * gross margin, a loss-maker has no positive earnings yield).
@@ -120,11 +122,23 @@ object FactorModel {
     /** Only stocks trading at least this much per day (R$) form the reference market. */
     const val MIN_LIQUIDITY = 1_000_000.0
 
-    /** 12-1 momentum from month-end closes (oldest first, last = latest close): return from month −12 to month −1. */
-    fun momentum12to1(closes: List<Double>): Double? {
-        if (closes.size < 13) return null
-        return closes[closes.size - 2] / closes[closes.size - 13] - 1
+    /** The month-end closes of the months completed before [today]'s; the current month's latest close is left out. */
+    fun completedMonths(closes: List<Pair<LocalDate, Double>>, today: LocalDate): List<Pair<LocalDate, Double>> =
+        closes.filter { (date, _) -> date < today.withDayOfMonth(1) }
+
+    /**
+     * The two closes 12-1 momentum is measured between, from month-end closes (oldest first): 12 months before the
+     * last completed month and one month before it, so a full month is always skipped. Null with under 13 completed months.
+     */
+    fun momentumWindow(closes: List<Pair<LocalDate, Double>>, today: LocalDate): Pair<Pair<LocalDate, Double>, Pair<LocalDate, Double>>? {
+        val completed = completedMonths(closes, today)
+        if (completed.size < 13) return null
+        return completed[completed.size - 13] to completed[completed.size - 2]
     }
+
+    /** 12-1 momentum: the return over [momentumWindow]. */
+    fun momentum12to1(closes: List<Pair<LocalDate, Double>>, today: LocalDate): Double? =
+        momentumWindow(closes, today)?.let { (first, last) -> last.second / first.second - 1 }
 
     /** Share of [reference] below [value], counting ties as half; 0.5 is the market's median. */
     fun percentile(value: Double, reference: List<Double>): Double {

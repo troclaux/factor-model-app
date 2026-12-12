@@ -327,7 +327,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 val fundamentusMillis = System.currentTimeMillis() - fundamentusStart
                 Log.i(TAG, "Factors: Fundamentus returned ${market.size} rows in $fundamentusMillis ms")
 
-                // Month-end closes from 13 months back; the last row is the latest close.
+                // Month-end closes of the 13 completed months momentum needs; the last row is the latest close.
                 val start = LocalDate.now().withDayOfMonth(1).minusMonths(13)
                 val end = LocalDate.now().plusDays(1)
                 val yahooStart = System.currentTimeMillis()
@@ -348,7 +348,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }.toMap()
                 val momentum = closes.mapNotNull { (ticker, series) ->
-                    FactorModel.momentum12to1(series.map { it.second })?.let { ticker to it }
+                    FactorModel.momentum12to1(series, LocalDate.now())?.let { ticker to it }
                 }.toMap()
                 Log.i(TAG, "Factors: Yahoo closes for ${closes.size} tickers in $yahooMillis ms, momentum $momentum, failed ${priceErrors.keys}")
 

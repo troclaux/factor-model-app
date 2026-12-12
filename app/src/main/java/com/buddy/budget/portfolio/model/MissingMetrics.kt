@@ -43,7 +43,8 @@ object MissingMetrics {
     }
 
     private fun shortHistory(ticker: String, debug: FactorDebug) =
-        tr("only %d month-end closes, 13 are needed").format(debug.closes[ticker]?.size ?: 0)
+        tr("only %d completed months of closes, 13 are needed")
+            .format(FactorModel.completedMonths(debug.closes[ticker].orEmpty(), debug.fetchedAt.toLocalDate()).size)
 
     private fun ratios(stock: StockPlan, debug: FactorDebug): List<MissingMetric> {
         val ratios = stock.fundamentals ?: return listOf(
