@@ -482,7 +482,8 @@ private fun PortfolioInputCard(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var pasting by remember { mutableStateOf(false) }
-    val filled = tickers.count { (parseNumber(input.values[it] ?: "") ?: 0.0) != 0.0 }
+    val filled = tickers.filter { (parseNumber(input.values[it] ?: "") ?: 0.0) != 0.0 }
+    val context = LocalContext.current
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -490,7 +491,7 @@ private fun PortfolioInputCard(
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (filled == 0) tr("Not set (optional)") else tr("%d positions · %s").format(filled, input.mode.label.lowercase()),
+                        if (filled.isEmpty()) tr("Not set (optional)") else tr("%d positions · %s").format(filled.size, input.mode.label.lowercase()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -502,6 +503,11 @@ private fun PortfolioInputCard(
                     ChoiceRow(InputMode.entries, input.mode, { it.label }) { onChange(input.copy(mode = it)) }
                     Row {
                         TextButton(onClick = { pasting = true }) { Text(tr("Paste list")) }
+                        // Same format as Paste list, so it can be pasted back.
+                        TextButton(
+                            onClick = { copyToClipboard(context, filled.joinToString("\n") { "$it ${input.values.getValue(it).trim()}" }) },
+                            enabled = filled.isNotEmpty(),
+                        ) { Text(tr("Copy list")) }
                         TextButton(onClick = { onChange(input.copy(values = emptyMap())) }) { Text(tr("Clear")) }
                     }
                     tickers.forEach { ticker ->

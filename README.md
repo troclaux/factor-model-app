@@ -30,7 +30,7 @@ Port of the `budget.py` CLI. Three tabs: Plan, Report and History.
 - Prices from Yahoo Finance (daily adjusted closes; weekly and monthly use the last close of each week or month)
 - Tangency portfolio: weights, expected return, volatility, Sharpe ratio, market beta and Bloomberg-adjusted beta
 - Mean-variance diagram: efficient frontier, CML, assets, tangency point, your portfolio and a hypothetical one
-- Your portfolio and a hypothetical one, entered as share counts or weights (or pasted in the CLI's `TICKER VALUE` file format)
+- Your portfolio and a hypothetical one, entered as share counts or weights (or pasted in the CLI's `TICKER VALUE` file format; Copy list copies every position in the same format)
 - CML allocation for risk aversion A (1, 2, 5 and your own) and capital split into whole shares
 - Per-asset betas (vs tangency and vs market) and a correlation heatmap
 - Risk-free rate typed in, CDI or Selic from the Banco Central's public API, or a Yahoo yield ticker (e.g. `^IRX`, `^TNX`)

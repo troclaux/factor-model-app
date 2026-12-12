@@ -272,6 +272,7 @@ internal val portuguese: Map<String, String> = mapOf(
     "Not set (optional)" to "Não definida (opcional)",
     "%d positions · %s" to "%d posições · %s",
     "Paste list" to "Colar lista",
+    "Copy list" to "Copiar lista",
     "Clear" to "Limpar",
     "Paste %s" to "Colar %s",
     "One TICKER VALUE per line · %d recognized" to "Um TICKER VALOR por linha · %d reconhecidos",
