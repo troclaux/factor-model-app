@@ -41,3 +41,4 @@ app/src/debug/assets/budget_config.json
 # OS
 .DS_Store
 Thumbs.db
+/holdings.py
