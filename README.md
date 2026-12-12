@@ -24,6 +24,7 @@ Port of the `budget.py` CLI. Three tabs: Plan, Report and History.
 
 ## Portfolio features
 
+- Overview, the first tab: the total value of "My portfolio", a ring chart, and each stock's percentage and value at Yahoo Finance's latest price (assumed to be in R$), with a button to refresh the prices. Tap a slice or a stock to highlight its slice and see its name, percentage and value in the middle of the ring
 - Editable ticker list (B3 tickers need `.SA`) and market benchmark (default `^BVSP`)
 - Risk-free rate, daily, weekly or monthly returns, short selling on/off
 - Period as a lookback (days/weeks/months/years, ending on the last trading day of the previous month) or as start and end dates, with the end optionally set to the latest available close

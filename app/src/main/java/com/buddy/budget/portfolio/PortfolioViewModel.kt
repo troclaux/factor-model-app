@@ -91,6 +91,17 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     var recordingOrders by mutableStateOf(false)
         private set
+    /** Latest price by ticker for the Overview tab; a stock whose price failed is in [holdingPriceErrors] instead. */
+    var holdingPrices by mutableStateOf<Map<String, Double>>(emptyMap())
+        private set
+    var holdingPriceErrors by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var holdingsPricedAt by mutableStateOf<LocalDateTime?>(null)
+        private set
+    var refreshingHoldings by mutableStateOf(false)
+        private set
+    /** When prices were last tried, even if that failed, so a failure is not retried in a loop. */
+    private var holdingsTriedOn: LocalDate? = null
     /** The holdings and amount the shown factor result was calculated with. */
     private var factorInputs by mutableStateOf<Pair<Map<String, Double>, Double?>?>(null)
 
@@ -119,7 +130,6 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
             result = restored
             analyzedSettings = saved.settings
             analyzedAt = saved.ranAt
-            selectedTab = 1
         }
     }
 
@@ -288,7 +298,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 val saved = LastAnalysisRepository.LastAnalysis(current.copy(pluggyClientSecret = ""), prices, riskFreeRate, riskFreeSource, analyzedAt!!)
                 // Losing the saved copy only means re-running after a restart, so a failed write is not an error.
                 withContext(Dispatchers.IO) { runCatching { lastAnalysisRepository.save(saved) } }
-                selectedTab = 1
+                selectedTab = 2
             } catch (exception: Exception) {
                 Log.e(TAG, "Analysis failed: tickers=$tickers, frequency=${current.frequency}, period=$start → $end (exclusive)", exception)
                 if (exception is DownloadException) downloadFailure = exception.message
@@ -403,7 +413,48 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /** The stocks in My portfolio; empty when it is entered as weights, since orders need share counts to compare with. */
-    val heldTickers: List<String> get() = if (settings.current.mode == InputMode.SHARES) factorHoldings(settings).keys.toList() else emptyList()
+    val heldTickers: List<String> get() = heldShares.keys.toList()
+
+    /** Share counts by ticker; empty when My portfolio is entered as weights. */
+    val heldShares: Map<String, Double> get() = if (settings.current.mode == InputMode.SHARES) factorHoldings(settings) else emptyMap()
+
+    /** Fetches prices when some holding has none yet or they are from an earlier day. */
+    fun refreshHoldingsIfNeeded() {
+        val unpriced = heldShares.keys - holdingPrices.keys - holdingPriceErrors.keys
+        if (unpriced.isNotEmpty() || holdingsTriedOn != LocalDate.now()) refreshHoldings()
+    }
+
+    /** Downloads the latest price of every stock held. If all fail (e.g. offline), the earlier prices stay. */
+    fun refreshHoldings() {
+        val tickers = heldTickers
+        if (refreshingHoldings || tickers.isEmpty()) return
+        refreshingHoldings = true
+        viewModelScope.launch {
+            try {
+                val today = LocalDate.now()
+                val fetched = coroutineScope {
+                    tickers.map { ticker ->
+                        // Two weeks back, so holidays still leave a close.
+                        async { ticker to runCatching { YahooFinance.fetchHistory(ticker, today.minusDays(14), today.plusDays(1)).last().second.traded } }
+                    }.awaitAll()
+                }
+                val prices = fetched.mapNotNull { (ticker, outcome) -> outcome.getOrNull()?.let { ticker to it } }.toMap()
+                holdingPriceErrors = fetched.mapNotNull { (ticker, outcome) ->
+                    outcome.exceptionOrNull()?.let { exception ->
+                        Log.w(TAG, "Overview: no price for $ticker", exception)
+                        ticker to exception.describe().removePrefix("$ticker: ").substringBefore(" · http")
+                    }
+                }.toMap()
+                holdingsTriedOn = today
+                if (prices.isNotEmpty()) {
+                    holdingPrices = prices
+                    holdingsPricedAt = LocalDateTime.now()
+                }
+            } finally {
+                refreshingHoldings = false
+            }
+        }
+    }
 
     /**
      * Saves the buys you made so they can be compared later. [plan] is the one they came from, or null for orders typed

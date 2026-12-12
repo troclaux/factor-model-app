@@ -226,6 +226,10 @@ internal val portuguese: Map<String, String> = mapOf(
     "Weights %" to "Pesos %",
 
     // Portfolio setup
+    "Overview" to "Resumo",
+    "Prices updated on %s at %s" to "Preços atualizados em %s às %s",
+    "Tap a slice or a stock below" to "Toque em uma fatia ou em uma ação abaixo",
+    "Refresh prices" to "Atualizar preços",
     "Setup" to "Configuração",
     "Results" to "Resultados",
     "Fetching prices…" to "Buscando preços…",

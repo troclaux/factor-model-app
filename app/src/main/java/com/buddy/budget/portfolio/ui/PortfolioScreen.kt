@@ -43,7 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -125,16 +125,18 @@ fun PortfolioScreen(viewModel: PortfolioViewModel) {
                         titleContentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 )
-                PrimaryTabRow(selectedTabIndex = viewModel.selectedTab) {
-                    Tab(selected = viewModel.selectedTab == 0, onClick = { viewModel.selectedTab = 0 }, text = { Text(tr("Setup")) })
-                    Tab(selected = viewModel.selectedTab == 1, onClick = { viewModel.selectedTab = 1 }, text = { Text(tr("Results")) })
-                    Tab(selected = viewModel.selectedTab == 2, onClick = { viewModel.selectedTab = 2 }, text = { Text(tr("Factors")) })
+                // Scrollable, because four titles do not fit every phone.
+                PrimaryScrollableTabRow(selectedTabIndex = viewModel.selectedTab, edgePadding = 0.dp) {
+                    Tab(selected = viewModel.selectedTab == 0, onClick = { viewModel.selectedTab = 0 }, text = { Text(tr("Overview")) })
+                    Tab(selected = viewModel.selectedTab == 1, onClick = { viewModel.selectedTab = 1 }, text = { Text(tr("Setup")) })
+                    Tab(selected = viewModel.selectedTab == 2, onClick = { viewModel.selectedTab = 2 }, text = { Text(tr("Results")) })
+                    Tab(selected = viewModel.selectedTab == 3, onClick = { viewModel.selectedTab = 3 }, text = { Text(tr("Factors")) })
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (viewModel.selectedTab == 0) {
+            if (viewModel.selectedTab == 1) {
                 Surface(tonalElevation = 3.dp) {
                     Button(
                         onClick = viewModel::analyze,
@@ -156,8 +158,9 @@ fun PortfolioScreen(viewModel: PortfolioViewModel) {
         },
     ) { padding ->
         when (viewModel.selectedTab) {
-            0 -> SetupContent(viewModel, Modifier.padding(padding))
-            1 -> ResultsContent(viewModel, Modifier.padding(padding))
+            0 -> OverviewContent(viewModel, Modifier.padding(padding))
+            1 -> SetupContent(viewModel, Modifier.padding(padding))
+            2 -> ResultsContent(viewModel, Modifier.padding(padding))
             else -> FactorsContent(viewModel, Modifier.padding(padding))
         }
     }
