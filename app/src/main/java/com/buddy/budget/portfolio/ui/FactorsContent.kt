@@ -57,6 +57,7 @@ import com.buddy.budget.i18n.tr
 import com.buddy.budget.portfolio.PortfolioViewModel
 import com.buddy.budget.portfolio.model.FactorBacktest
 import com.buddy.budget.portfolio.model.FactorDebug
+import com.buddy.budget.portfolio.model.FactorGuide
 import com.buddy.budget.portfolio.model.FactorPlan
 import com.buddy.budget.portfolio.model.FactorReport
 import com.buddy.budget.portfolio.model.FactorStatus
@@ -111,6 +112,7 @@ fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
         }
         if (viewModel.settings.factorRecords.isNotEmpty() || viewModel.heldTickers.isNotEmpty()) item { TrackRecordCard(viewModel) }
         item { BookNoteCard() }
+        item { GlossaryCard(FactorGuide.sections, tr("Each factor explained, with examples")) }
         item { GlossaryCard(listOf(tr("Factors") to Glossary.factors)) }
         viewModel.factorPlan?.let { plan -> viewModel.factorDebug?.let { debug -> item { DebugCard(plan, debug) } } }
     }

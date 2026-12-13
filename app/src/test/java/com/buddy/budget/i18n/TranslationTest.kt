@@ -1,6 +1,7 @@
 package com.buddy.budget.i18n
 
 import com.buddy.budget.model.Category
+import com.buddy.budget.portfolio.model.FactorGuide
 import com.buddy.budget.portfolio.model.Frequency
 import com.buddy.budget.portfolio.model.Glossary
 import com.buddy.budget.portfolio.model.InputMode
@@ -63,9 +64,11 @@ class TranslationTest {
     fun trFollowsTheLanguage() {
         assertEquals("Save", tr("Save"))
         val englishGlossary = Glossary.parameters.size to Glossary.metrics.size
+        val englishGuide = FactorGuide.sections.map { it.second.size }
         AppLanguage.current = Language.PT
         assertEquals(portuguese.getValue("Save"), tr("Save"))
         assertEquals("Moradia", Category.HOUSING.label)
         assertEquals(englishGlossary, Glossary.parameters.size to Glossary.metrics.size)
+        assertEquals(englishGuide, FactorGuide.sections.map { it.second.size })
     }
 }

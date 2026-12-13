@@ -475,6 +475,7 @@ internal val portuguese: Map<String, String> = mapOf(
     "Assumptions" to "Premissas",
     // Factors tab
     "Factors" to "Fatores",
+    "Each factor explained, with examples" to "Cada fator explicado, com exemplos",
     "Fundamentus answered with HTTP %d." to "O Fundamentus respondeu com HTTP %d.",
     "The Fundamentus page changed: column \"%s\" is missing. Columns found: %s" to
         "A página do Fundamentus mudou: a coluna \"%s\" sumiu. Colunas encontradas: %s",

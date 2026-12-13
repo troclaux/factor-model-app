@@ -249,12 +249,13 @@ private fun ChartCard(title: String, fileName: String, content: @Composable (Mod
 @Composable
 internal fun GlossaryCard(
     sections: List<Pair<String, List<Glossary.Entry>>> = listOf(tr("Parameters") to Glossary.parameters, tr("Metrics") to Glossary.metrics),
+    heading: String = tr("What these numbers mean"),
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("What these numbers mean"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(heading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = tr(if (expanded) "Collapse" else "Expand"))
             }
             if (expanded) {
