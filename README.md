@@ -60,7 +60,7 @@ The Factors tab of Portfolio applies the factor investing approach of *Your Comp
   - value: earnings yield, book-to-price and EBIT/EV
   - profitability/quality: gross profit / assets, ROE, ROIC and low net debt / equity. A 0 for ROIC or net debt on Fundamentus means it has no figure (as for banks and insurers), so it is left out of the score and listed as missing
   - size: smaller market cap scores higher
-  - momentum: 1 if the stock's return over the 11 months before the last completed month beat the Ibovespa's, else 0 (e.g. throughout December 2026: end of November 2025 to end of October 2026)
+  - momentum: 0.5 plus the stock's return minus the Ibovespa's, limited to 0–1, over the 11 months before the last completed month (e.g. throughout December 2026: end of November 2025 to end of October 2026)
 - Target weights are proportional to the average score. Stocks losing money, with negative equity, or not listed by Fundamentus (ETFs, FIIs) get no new money
 - The money buys one share at a time of the stock furthest below its target, so the portfolio is rebalanced without selling
 - Ratios come from one request to [Fundamentus](https://www.fundamentus.com.br/resultado.php); momentum uses Yahoo Finance monthly closes. Fundamentus is an unofficial page: if it changes, the tab shows which column is missing

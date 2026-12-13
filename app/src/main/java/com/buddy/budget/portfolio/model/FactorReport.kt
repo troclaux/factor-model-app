@@ -97,7 +97,7 @@ object FactorReport {
             tr("Calculated on %s at %s with Fundamentus data, against %d liquid B3 stocks.")
                 .format(debug.fetchedAt.toLocalDate(), debug.fetchedAt.toLocalTime(), plan.marketSize),
         )
-        appendLine(tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (beat the Ibovespa)."))
+        appendLine(tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (12-1 return against the Ibovespa, 0.5 is level)."))
         appendLine()
         append(whyEachStock(plan, debug, stocks))
     }.trimEnd() + "\n"
@@ -142,9 +142,9 @@ object FactorReport {
         }
         if (stock.scores?.momentum != null && stock.momentumReturn != null && plan.indexMomentum != null) {
             val difference = stock.momentumReturn - plan.indexMomentum
-            val sentence = if (difference > 0) tr("Momentum: its 12-1 return of %s is %s points above the Ibovespa's, so it scores 1.")
-            else tr("Momentum: its 12-1 return of %s is %s points below the Ibovespa's, so it scores 0.")
-            add(sentence.format(stock.momentumReturn.percent(1), points(difference)))
+            val sentence = if (difference > 0) tr("Momentum: its 12-1 return of %s is %s points above the Ibovespa's, so it scores %s.")
+            else tr("Momentum: its 12-1 return of %s is %s points below the Ibovespa's, so it scores %s.")
+            add(sentence.format(stock.momentumReturn.percent(1), points(difference), score(stock.scores.momentum).trim()))
         }
         if (stock.status == FactorStatus.OK) {
             val difference = stock.currentWeight - stock.targetWeight

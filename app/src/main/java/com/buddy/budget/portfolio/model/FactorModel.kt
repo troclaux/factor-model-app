@@ -90,7 +90,7 @@ data class FactorPlan(
     val spent: Double,
     /** How many liquid B3 stocks the scores are compared against. */
     val marketSize: Int,
-    /** The Ibovespa's 12-1 return, the bar for the momentum score. */
+    /** The Ibovespa's 12-1 return, which momentum is scored against. */
     val indexMomentum: Double?,
     /** Each ratio's median among the liquid stocks. */
     val marketMedians: Map<Metric, Double>,
@@ -139,6 +139,9 @@ object FactorModel {
     /** 12-1 momentum: the return over [momentumWindow]. */
     fun momentum12to1(closes: List<Pair<LocalDate, Double>>, today: LocalDate): Double? =
         momentumWindow(closes, today)?.let { (first, last) -> last.second / first.second - 1 }
+
+    /** 0.5 when level with the index, plus the lead as a decimal: 50 points ahead or more is 1, 50 behind or more is 0. */
+    fun momentumScore(stockReturn: Double, indexReturn: Double): Double = (0.5 + stockReturn - indexReturn).coerceIn(0.0, 1.0)
 
     /** Share of [reference] below [value], counting ties as half; 0.5 is the market's median. */
     fun percentile(value: Double, reference: List<Double>): Double {
@@ -195,7 +198,7 @@ object FactorModel {
                     value = groupScore(FactorGroup.VALUE),
                     profitability = groupScore(FactorGroup.PROFITABILITY),
                     size = groupScore(FactorGroup.SIZE),
-                    momentum = if (stockMomentum != null && indexMomentum != null) (if (stockMomentum > indexMomentum) 1.0 else 0.0) else null,
+                    momentum = if (stockMomentum != null && indexMomentum != null) momentumScore(stockMomentum, indexMomentum) else null,
                 )
             }
             val status = when {

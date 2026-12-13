@@ -201,7 +201,7 @@ private fun OrdersCard(plan: FactorPlan) {
 private fun ScoresCard(plan: FactorPlan) {
     SectionCard(tr("Your stocks")) {
         Text(
-            tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (beat the Ibovespa)."),
+            tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (12-1 return against the Ibovespa, 0.5 is level)."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -497,8 +497,8 @@ internal val portuguese: Map<String, String> = mapOf(
     "Spent" to "Gasto",
     "Left over" to "Sobra",
     "Your stocks" to "Suas ações",
-    "Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (beat the Ibovespa)." to
-        "Notas de 0 a 1 contra o mercado líquido da B3: V valor, P rentabilidade/qualidade, S tamanho (menor é maior), M momento (superou o Ibovespa).",
+    "Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (12-1 return against the Ibovespa, 0.5 is level)." to
+        "Notas de 0 a 1 contra o mercado líquido da B3: V valor, P rentabilidade/qualidade, S tamanho (menor é maior), M momento (retorno 12-1 contra o Ibovespa, 0,5 é empate).",
     "Score" to "Nota",
     "Held" to "Tem",
     "After" to "Depois",
@@ -621,8 +621,8 @@ internal val portuguese: Map<String, String> = mapOf(
     "Metric" to "Métrica",
     "Market median" to "Mediana do mercado",
     "Strongest metric: %s. Weakest: %s." to "Métrica mais forte: %s. Mais fraca: %s.",
-    "Momentum: its 12-1 return of %s is %s points above the Ibovespa's, so it scores 1." to "Momento: o retorno 12-1 de %s está %s pontos acima do Ibovespa, então a nota é 1.",
-    "Momentum: its 12-1 return of %s is %s points below the Ibovespa's, so it scores 0." to "Momento: o retorno 12-1 de %s está %s pontos abaixo do Ibovespa, então a nota é 0.",
+    "Momentum: its 12-1 return of %s is %s points above the Ibovespa's, so it scores %s." to "Momento: o retorno 12-1 de %s está %s pontos acima do Ibovespa, então a nota é %s.",
+    "Momentum: its 12-1 return of %s is %s points below the Ibovespa's, so it scores %s." to "Momento: o retorno 12-1 de %s está %s pontos abaixo do Ibovespa, então a nota é %s.",
     "Weight: %s of the portfolio, %s points above its target of %s." to "Peso: %s da carteira, %s pontos acima do alvo de %s.",
     "Weight: %s of the portfolio, %s points below its target of %s." to "Peso: %s da carteira, %s pontos abaixo do alvo de %s.",
     "Caution: profitability rests on %s alone." to "Atenção: a rentabilidade se apoia só em %s.",

@@ -31,8 +31,8 @@ object Glossary {
         Entry("Size (S)", "Smaller market capitalization (price / book × equity) scores higher."),
         Entry(
             "Momentum (M)",
-            "1 if the stock's return over the 11 months before the last completed month beat the Ibovespa's over the same months, " +
-                "0 if not. The last completed month and the current one are skipped because recent moves tend to reverse.",
+            "0.5 plus the stock's return minus the Ibovespa's, both over the 11 months before the last completed month: level " +
+                "with the index scores 0.5, 20 points ahead 0.7, and 50 or more ahead (behind) 1 (0). The last completed month and the current one are skipped because recent moves tend to reverse.",
         ),
         Entry("Score", "The average of V, P, S and M (of those available)."),
         Entry(
@@ -66,8 +66,8 @@ object Glossary {
         Entry("Tamanho (S)", "Valor de mercado menor (P/VP × patrimônio) tem nota maior."),
         Entry(
             "Momento (M)",
-            "1 se o retorno da ação nos 11 meses antes do último mês completo superou o do Ibovespa nos mesmos meses, 0 se " +
-                "não. O último mês completo e o atual ficam de fora porque movimentos recentes costumam se reverter.",
+            "0,5 mais o retorno da ação menos o do Ibovespa, ambos nos 11 meses antes do último mês completo: empatar com o " +
+                "índice dá 0,5, 20 pontos acima dá 0,7, e 50 ou mais acima (abaixo) dá 1 (0). O último mês completo e o atual ficam de fora porque movimentos recentes costumam se reverter.",
         ),
         Entry("Nota", "A média de V, P, S e M (dos disponíveis)."),
         Entry(

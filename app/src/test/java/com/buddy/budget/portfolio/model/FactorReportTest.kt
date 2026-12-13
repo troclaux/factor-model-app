@@ -79,7 +79,7 @@ class FactorReportTest {
         )
         val lines = FactorReport.why(plan, plan.stocks.first { it.ticker == "BANK4.SA" })
         assertTrue(lines.toString(), lines[0].startsWith("Strongest metric: ROE 30.0% (0.83). Weakest: Mkt cap (R$ bn) 9.0 (0.17)"))
-        assertTrue(lines.toString(), lines[1].contains("5.0% is 5.0 points below"))
+        assertTrue(lines.toString(), lines[1].contains("5.0% is 5.0 points below the Ibovespa's, so it scores 0.45."))
         assertTrue(lines.toString(), lines[2].startsWith("Weight: 25.0%"))
         assertEquals("Caution: profitability rests on ROE alone.", lines[3])
     }

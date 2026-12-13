@@ -84,7 +84,7 @@ class FactorPdfReport(
 
     private fun scores() {
         section(tr("Scores (0 to 1 against the liquid B3 market)"))
-        paragraph(tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (beat the Ibovespa)."))
+        paragraph(tr("Scores from 0 to 1 against the liquid B3 market: V value, P profitability/quality, S size (small is higher), M momentum (12-1 return against the Ibovespa, 0.5 is level)."))
         table(
             headers = listOf(tr("Asset"), tr("Score"), "V", "P", "S", "M", tr("Status")),
             rows = plan.stocks.map { stock ->

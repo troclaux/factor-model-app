@@ -92,14 +92,17 @@ class FactorModelTest {
     }
 
     @Test
-    fun momentumIsOneWhenTheStockBeatTheIndex() {
+    fun momentumIsGradedByTheLeadOverTheIndex() {
         val market = listOf(stock("UPUP3"), stock("DOWN3"))
         val plan = FactorModel.plan(
             mapOf("UPUP3.SA" to 1.0, "DOWN3.SA" to 1.0), market,
             momentum = mapOf("UPUP3.SA" to 0.3, "DOWN3.SA" to -0.1), indexMomentum = 0.1, latestPrices = emptyMap(), investment = 0.0,
         )
-        assertEquals(1.0, plan.stocks.first { it.ticker == "UPUP3.SA" }.scores!!.momentum!!, 0.0)
-        assertEquals(0.0, plan.stocks.first { it.ticker == "DOWN3.SA" }.scores!!.momentum!!, 0.0)
+        assertEquals(0.7, plan.stocks.first { it.ticker == "UPUP3.SA" }.scores!!.momentum!!, 1e-9)
+        assertEquals(0.3, plan.stocks.first { it.ticker == "DOWN3.SA" }.scores!!.momentum!!, 1e-9)
+        assertEquals(0.5, FactorModel.momentumScore(0.1, 0.1), 1e-9)
+        assertEquals(1.0, FactorModel.momentumScore(0.9, 0.1), 0.0)
+        assertEquals(0.0, FactorModel.momentumScore(-0.6, 0.1), 0.0)
     }
 
     @Test
