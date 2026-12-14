@@ -76,7 +76,10 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     var importing by mutableStateOf(false)
         private set
-    var selectedTab by mutableStateOf(0)
+    /** Overview or Holdings. */
+    var portfolioTab by mutableStateOf(0)
+    /** Parameters or Results. */
+    var capmTab by mutableStateOf(0)
     var factorPlan by mutableStateOf<FactorPlan?>(null)
         private set
     var factorPlannedAt by mutableStateOf<LocalDateTime?>(null)
@@ -298,7 +301,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 val saved = LastAnalysisRepository.LastAnalysis(current.copy(pluggyClientSecret = ""), prices, riskFreeRate, riskFreeSource, analyzedAt!!)
                 // Losing the saved copy only means re-running after a restart, so a failed write is not an error.
                 withContext(Dispatchers.IO) { runCatching { lastAnalysisRepository.save(saved) } }
-                selectedTab = 2
+                capmTab = 1
             } catch (exception: Exception) {
                 Log.e(TAG, "Analysis failed: tickers=$tickers, frequency=${current.frequency}, period=$start → $end (exclusive)", exception)
                 if (exception is DownloadException) downloadFailure = exception.message
@@ -316,8 +319,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         val holdings = factorHoldings(current)
         val validation = when {
             investment == null || investment <= 0 -> tr("Enter how much to invest this month.")
-            current.current.mode != InputMode.SHARES -> tr("Enter My portfolio as share counts on Setup.")
-            holdings.isEmpty() -> tr("Enter the shares you hold in My portfolio on Setup, or import them.")
+            current.current.mode != InputMode.SHARES -> tr("Enter My portfolio as share counts in Portfolio → Holdings.")
+            holdings.isEmpty() -> tr("Enter the shares you hold in Portfolio → Holdings, or import them.")
             else -> null
         }
         if (validation != null) {

@@ -29,7 +29,10 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Leaderboard
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -43,7 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -68,6 +71,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -86,9 +90,24 @@ import java.time.Instant
 import java.time.ZoneOffset
 import com.buddy.budget.i18n.tr
 
+/** The destinations of the bottom bar that share [PortfolioViewModel]. */
+enum class PortfolioSection(val icon: ImageVector) {
+    PORTFOLIO(Icons.Default.PieChart),
+    FACTORS(Icons.Default.Leaderboard),
+    CAPM(Icons.Default.ShowChart);
+
+    /** The title in the app's language. */
+    val title: String
+        get() = when (this) {
+            PORTFOLIO -> tr("Portfolio")
+            FACTORS -> tr("Factors")
+            CAPM -> "CAPM"
+        }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PortfolioScreen(viewModel: PortfolioViewModel) {
+fun PortfolioScreen(viewModel: PortfolioViewModel, section: PortfolioSection) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel.error) {
         viewModel.error?.let {
@@ -118,25 +137,23 @@ fun PortfolioScreen(viewModel: PortfolioViewModel) {
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text(tr("Portfolio")) },
+                    title = { Text(section.title) },
                     actions = { BackupMenu(tint = MaterialTheme.colorScheme.onPrimary) },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         titleContentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 )
-                // Scrollable, because four titles do not fit every phone.
-                PrimaryScrollableTabRow(selectedTabIndex = viewModel.selectedTab, edgePadding = 0.dp) {
-                    Tab(selected = viewModel.selectedTab == 0, onClick = { viewModel.selectedTab = 0 }, text = { Text(tr("Overview")) })
-                    Tab(selected = viewModel.selectedTab == 1, onClick = { viewModel.selectedTab = 1 }, text = { Text(tr("Setup")) })
-                    Tab(selected = viewModel.selectedTab == 2, onClick = { viewModel.selectedTab = 2 }, text = { Text(tr("Results")) })
-                    Tab(selected = viewModel.selectedTab == 3, onClick = { viewModel.selectedTab = 3 }, text = { Text(tr("Factors")) })
+                when (section) {
+                    PortfolioSection.PORTFOLIO -> SectionTabs(listOf(tr("Overview"), tr("Holdings")), viewModel.portfolioTab) { viewModel.portfolioTab = it }
+                    PortfolioSection.CAPM -> SectionTabs(listOf(tr("Parameters"), tr("Results")), viewModel.capmTab) { viewModel.capmTab = it }
+                    PortfolioSection.FACTORS -> {}
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (viewModel.selectedTab == 1) {
+            if (section == PortfolioSection.CAPM && viewModel.capmTab == 0) {
                 Surface(tonalElevation = 3.dp) {
                     Button(
                         onClick = viewModel::analyze,
@@ -157,11 +174,21 @@ fun PortfolioScreen(viewModel: PortfolioViewModel) {
             }
         },
     ) { padding ->
-        when (viewModel.selectedTab) {
-            0 -> OverviewContent(viewModel, Modifier.padding(padding))
-            1 -> SetupContent(viewModel, Modifier.padding(padding))
-            2 -> ResultsContent(viewModel, Modifier.padding(padding))
-            else -> FactorsContent(viewModel, Modifier.padding(padding))
+        val modifier = Modifier.padding(padding)
+        when (section) {
+            PortfolioSection.PORTFOLIO -> if (viewModel.portfolioTab == 0) OverviewContent(viewModel, modifier) else HoldingsContent(viewModel, modifier)
+            PortfolioSection.FACTORS -> FactorsContent(viewModel, modifier)
+            PortfolioSection.CAPM -> if (viewModel.capmTab == 0) ParametersContent(viewModel, modifier) else ResultsContent(viewModel, modifier)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SectionTabs(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    PrimaryTabRow(selectedTabIndex = selected) {
+        titles.forEachIndexed { index, title ->
+            Tab(selected = selected == index, onClick = { onSelect(index) }, text = { Text(title) })
         }
     }
 }
@@ -178,7 +205,7 @@ fun SectionCard(title: String, modifier: Modifier = Modifier, content: @Composab
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SetupContent(viewModel: PortfolioViewModel, modifier: Modifier) {
+private fun ParametersContent(viewModel: PortfolioViewModel, modifier: Modifier) {
     val settings = viewModel.settings
 
     LazyColumn(
@@ -188,27 +215,7 @@ private fun SetupContent(viewModel: PortfolioViewModel, modifier: Modifier) {
     ) {
         item {
             SectionCard(tr("Assets")) {
-                var tickerText by rememberSaveable { mutableStateOf("") }
-                val addTicker = {
-                    viewModel.addTickers(tickerText)
-                    tickerText = ""
-                }
-                OutlinedTextField(
-                    value = tickerText,
-                    onValueChange = { tickerText = it },
-                    label = { Text(tr("Add tickers")) },
-                    placeholder = { Text("PETR4.SA, AAPL…") },
-                    supportingText = { Text(tr("B3 tickers need the .SA suffix")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { addTicker() }),
-                    trailingIcon = {
-                        IconButton(onClick = addTicker, enabled = tickerText.isNotBlank()) {
-                            Icon(Icons.Default.Add, contentDescription = tr("Add"))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                AddTickersField(viewModel)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     settings.tickers.forEach { ticker ->
                         InputChip(
@@ -320,18 +327,6 @@ private fun SetupContent(viewModel: PortfolioViewModel, modifier: Modifier) {
             }
         }
 
-        item { OpenFinanceCard(viewModel) }
-
-        item {
-            PortfolioInputCard(
-                title = tr("My portfolio"),
-                tickers = settings.tickers,
-                input = settings.current,
-                onChange = { input -> viewModel.update { it.copy(current = input) } },
-                onAddTickers = viewModel::addTickers,
-            )
-        }
-
         item {
             PortfolioInputCard(
                 title = tr("Hypothetical portfolio"),
@@ -342,6 +337,55 @@ private fun SetupContent(viewModel: PortfolioViewModel, modifier: Modifier) {
             )
         }
     }
+}
+
+/** What you hold, used by Overview, Factors and CAPM. */
+@Composable
+private fun HoldingsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
+    val settings = viewModel.settings
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { OpenFinanceCard(viewModel) }
+        item {
+            PortfolioInputCard(
+                title = tr("My portfolio"),
+                tickers = settings.tickers,
+                input = settings.current,
+                onChange = { input -> viewModel.update { it.copy(current = input) } },
+                onAddTickers = viewModel::addTickers,
+                initiallyExpanded = true,
+            ) { AddTickersField(viewModel) }
+        }
+    }
+}
+
+/** Adds tickers to the list that Holdings and CAPM share. */
+@Composable
+private fun AddTickersField(viewModel: PortfolioViewModel) {
+    var tickerText by rememberSaveable { mutableStateOf("") }
+    val addTicker = {
+        viewModel.addTickers(tickerText)
+        tickerText = ""
+    }
+    OutlinedTextField(
+        value = tickerText,
+        onValueChange = { tickerText = it },
+        label = { Text(tr("Add tickers")) },
+        placeholder = { Text("PETR4.SA, AAPL…") },
+        supportingText = { Text(tr("B3 tickers need the .SA suffix")) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { addTicker() }),
+        trailingIcon = {
+            IconButton(onClick = addTicker, enabled = tickerText.isNotBlank()) {
+                Icon(Icons.Default.Add, contentDescription = tr("Add"))
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -482,8 +526,10 @@ private fun PortfolioInputCard(
     input: PortfolioInput,
     onChange: (PortfolioInput) -> Unit,
     onAddTickers: (String) -> Unit,
+    initiallyExpanded: Boolean = false,
+    header: @Composable () -> Unit = {},
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     var pasting by remember { mutableStateOf(false) }
     val filled = tickers.filter { (parseNumber(input.values[it] ?: "") ?: 0.0) != 0.0 }
     val context = LocalContext.current
@@ -504,6 +550,7 @@ private fun PortfolioInputCard(
             AnimatedVisibility(expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceRow(InputMode.entries, input.mode, { it.label }) { onChange(input.copy(mode = it)) }
+                    header()
                     Row {
                         TextButton(onClick = { pasting = true }) { Text(tr("Paste list")) }
                         // Same format as Paste list, so it can be pasted back.

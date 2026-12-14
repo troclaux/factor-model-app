@@ -99,7 +99,7 @@ fun ResultsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
         viewModel.analyzedAt?.let { ranAt ->
             item {
                 Text(
-                    tr("Analysis run on %s at %s. Tap Analyze on Setup to refresh.").format(ranAt.toLocalDate(), ranAt.toLocalTime()),
+                    tr("Analysis run on %s at %s. Tap Analyze on Parameters to refresh.").format(ranAt.toLocalDate(), ranAt.toLocalTime()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

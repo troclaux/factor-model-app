@@ -130,7 +130,7 @@ private fun InvestCard(viewModel: PortfolioViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            tr("Only the stocks in My portfolio (Setup) are used. Nothing is ever sold."),
+            tr("Only the stocks in My portfolio (Portfolio → Holdings) are used. Nothing is ever sold."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

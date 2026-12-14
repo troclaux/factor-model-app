@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -24,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buddy.budget.i18n.AppLanguage
 import com.buddy.budget.portfolio.PortfolioViewModel
 import com.buddy.budget.portfolio.ui.PortfolioScreen
+import com.buddy.budget.portfolio.ui.PortfolioSection
 import com.buddy.budget.ui.BudgetScreen
 import com.buddy.budget.ui.theme.BuddyTheme
 import com.buddy.budget.viewmodel.BudgetViewModel
@@ -46,12 +46,14 @@ class MainActivity : ComponentActivity() {
                                 icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null) },
                                 label = { Text(tr("Budget")) }
                             )
-                            NavigationBarItem(
-                                selected = selectedScreen == 1,
-                                onClick = { selectedScreen = 1 },
-                                icon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
-                                label = { Text(tr("Portfolio")) }
-                            )
+                            PortfolioSection.entries.forEachIndexed { index, section ->
+                                NavigationBarItem(
+                                    selected = selectedScreen == index + 1,
+                                    onClick = { selectedScreen = index + 1 },
+                                    icon = { Icon(section.icon, contentDescription = null) },
+                                    label = { Text(section.title) }
+                                )
+                            }
                         }
                     }
                 ) { padding ->
@@ -61,7 +63,7 @@ class MainActivity : ComponentActivity() {
                             BudgetScreen(viewModel = viewModel)
                         } else {
                             val viewModel: PortfolioViewModel = viewModel()
-                            PortfolioScreen(viewModel = viewModel)
+                            PortfolioScreen(viewModel = viewModel, section = PortfolioSection.entries[selectedScreen - 1])
                         }
                     }
                 }

@@ -1,9 +1,11 @@
 # Buddy
 
-Android app to plan how much to invest each month and where to put it. Two tabs:
+Android app to plan how much to invest each month and where to put it. The bottom bar has four sections:
 
 - **Budget**: loads your recurring expenses, lets you adjust amounts, and instantly shows how much you have free to spend.
-- **Portfolio**: CAPM / mean-variance analysis (port of the `capm` CLI). Finds the tangency portfolio for your tickers and shows where your own portfolio sits. Its Factors tab turns each month's investment into buy orders for the stocks you hold, following factor-based investing.
+- **Portfolio**: what you hold and what it is worth.
+- **Factors**: turns each month's investment into buy orders for the stocks you hold, following factor-based investing.
+- **CAPM**: mean-variance analysis (port of the `capm` CLI). Finds the tangency portfolio for your tickers and shows where your own portfolio sits.
 
 ## Budget features
 
@@ -22,9 +24,9 @@ Port of the `budget.py` CLI. Three tabs: Plan, Report and History.
 - This month's edits are kept until the month changes
 - Add, rename, recategorize and delete recurring expenses, debts and taxes in the app, without editing the config file
 
-## Portfolio features
+## Portfolio and CAPM features
 
-- Overview, the first tab: the total value of "My portfolio", a ring chart, and each stock's percentage and value at Yahoo Finance's latest price (assumed to be in R$), with a button to refresh the prices. Tap a slice or a stock to highlight its slice and see its name, percentage and value in the middle of the ring
+- Overview tab: the total value of "My portfolio", a ring chart, and each stock's percentage and value at Yahoo Finance's latest price (assumed to be in R$), with a button to refresh the prices. Tap a slice or a stock to highlight its slice and see its name, percentage and value in the middle of the ring
 - Editable ticker list (B3 tickers need `.SA`) and market benchmark (default `^BVSP`)
 - Risk-free rate, daily, weekly or monthly returns, short selling on/off
 - Period as a lookback (days/weeks/months/years, ending on the last trading day of the previous month) or as start and end dates, with the end optionally set to the latest available close
@@ -52,10 +54,10 @@ The math lives in `app/src/main/java/com/buddy/budget/portfolio/model/PortfolioM
 
 ## Factors features
 
-The Factors tab of Portfolio applies the factor investing approach of *Your Complete Guide to Factor-Based Investing: The Way Smart Money Invests Today* (Andrew L. Berkin and Larry E. Swedroe, BAM ALLIANCE Press, 2016) to the B3 stocks you already hold:
+Factors applies the factor investing approach of *Your Complete Guide to Factor-Based Investing: The Way Smart Money Invests Today* (Andrew L. Berkin and Larry E. Swedroe, BAM ALLIANCE Press, 2016) to the B3 stocks you already hold:
 
 - Type how much you want to invest this month and tap Calculate orders: it lists how many whole shares of each stock to buy, what is spent and what is left over. It never sells and never suggests stocks you don't hold
-- Holdings are the share counts in "My portfolio" on Setup (typed or imported from Open Finance)
+- Holdings are the share counts in "My portfolio" in Portfolio → Holdings (typed or imported from Open Finance)
 - Each stock is scored from 0 to 1 against every liquid B3 stock (at least R$ 1 million traded a day, one share class per company, the most traded) on the factors the book keeps for stocks, each measured more than one way:
   - value: earnings yield, book-to-price and EBIT/EV
   - profitability/quality: gross profit / assets, ROE, ROIC and low net debt / equity. A 0 for ROIC or net debt on Fundamentus means it has no figure (as for banks and insurers), so it is left out of the score and listed as missing
@@ -74,7 +76,7 @@ The Factors tab of Portfolio applies the factor investing approach of *Your Comp
 
 ## Backup
 
-The ⋮ menu on either tab backs up all app data (budget defaults, history, this month's plan and portfolio settings) to a JSON file you can save anywhere, and restores it. Backups never include the Pluggy client secret.
+The ⋮ menu on every section backs up all app data (budget defaults, history, this month's plan and portfolio settings) to a JSON file you can save anywhere, and restores it. Backups never include the Pluggy client secret.
 
 ## Prerequisites
 

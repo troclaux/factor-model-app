@@ -230,7 +230,7 @@ internal val portuguese: Map<String, String> = mapOf(
     "Prices updated on %s at %s" to "Preços atualizados em %s às %s",
     "Tap a slice or a stock below" to "Toque em uma fatia ou em uma ação abaixo",
     "Refresh prices" to "Atualizar preços",
-    "Setup" to "Configuração",
+    "Holdings" to "Posições",
     "Results" to "Resultados",
     "Fetching prices…" to "Buscando preços…",
     "Analyze" to "Analisar",
@@ -321,7 +321,7 @@ internal val portuguese: Map<String, String> = mapOf(
 
     // Portfolio results screen
     "Set up your assets and tap Analyze to see the tangency portfolio." to "Configure seus ativos e toque em Analisar para ver a carteira de tangência.",
-    "Analysis run on %s at %s. Tap Analyze on Setup to refresh." to "Análise feita em %s às %s. Toque em Analisar na Configuração para atualizar.",
+    "Analysis run on %s at %s. Tap Analyze on Parameters to refresh." to "Análise feita em %s às %s. Toque em Analisar em Parâmetros para atualizar.",
     "Mean-variance diagram" to "Diagrama média-variância",
     "Correlation" to "Correlação",
     "Warnings" to "Avisos",
@@ -480,16 +480,16 @@ internal val portuguese: Map<String, String> = mapOf(
     "The Fundamentus page changed: column \"%s\" is missing. Columns found: %s" to
         "A página do Fundamentus mudou: a coluna \"%s\" sumiu. Colunas encontradas: %s",
     "Enter how much to invest this month." to "Informe quanto investir este mês.",
-    "Enter My portfolio as share counts on Setup." to "Informe Minha carteira em quantidade de ações em Configuração.",
-    "Enter the shares you hold in My portfolio on Setup, or import them." to
-        "Informe as ações que você tem em Minha carteira em Configuração, ou importe-as.",
+    "Enter My portfolio as share counts in Portfolio → Holdings." to "Informe Minha carteira em quantidade de ações em Carteira → Posições.",
+    "Enter the shares you hold in Portfolio → Holdings, or import them." to
+        "Informe as ações que você tem em Carteira → Posições, ou importe-as.",
     "Calculation failed" to "O cálculo falhou",
     "Calculated on %s at %s with Fundamentus data, against %d liquid B3 stocks." to
         "Calculado em %s às %s com dados do Fundamentus, contra %d ações líquidas da B3.",
     "This month" to "Este mês",
     "How much to invest this month (R$)" to "Quanto investir este mês (R$)",
-    "Only the stocks in My portfolio (Setup) are used. Nothing is ever sold." to
-        "Só as ações de Minha carteira (Configuração) são usadas. Nada é vendido.",
+    "Only the stocks in My portfolio (Portfolio → Holdings) are used. Nothing is ever sold." to
+        "Só as ações de Minha carteira (Carteira → Posições) são usadas. Nada é vendido.",
     "Fetching data…" to "Buscando dados…",
     "Calculate orders" to "Calcular ordens",
     "Buy this month" to "Comprar este mês",
