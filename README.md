@@ -56,7 +56,7 @@ The Factors tab of Portfolio applies the factor investing approach of *Your Comp
 
 - Type how much you want to invest this month and tap Calculate orders: it lists how many whole shares of each stock to buy, what is spent and what is left over. It never sells and never suggests stocks you don't hold
 - Holdings are the share counts in "My portfolio" on Setup (typed or imported from Open Finance)
-- Each stock is scored from 0 to 1 against every liquid B3 stock (at least R$ 1 million traded a day) on the factors the book keeps for stocks, each measured more than one way:
+- Each stock is scored from 0 to 1 against every liquid B3 stock (at least R$ 1 million traded a day, one share class per company, the most traded) on the factors the book keeps for stocks, each measured more than one way:
   - value: earnings yield, book-to-price and EBIT/EV
   - profitability/quality: gross profit / assets, ROE, ROIC and low net debt / equity. A 0 for ROIC or net debt on Fundamentus means it has no figure (as for banks and insurers), so it is left out of the score and listed as missing
   - size: smaller market cap scores higher

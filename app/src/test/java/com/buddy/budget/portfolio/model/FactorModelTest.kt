@@ -65,6 +65,22 @@ class FactorModelTest {
     }
 
     @Test
+    fun countsEachCompanyOnceInTheMarket() {
+        val market = listOf(
+            stock("CHEAP3", earningsYield = 0.2, bookToPrice = 1.0, ebitToEv = 0.2),
+            // Two classes of the same company: only the most traded one, DEAR4, is part of the market.
+            stock("DEAR3", earningsYield = 0.05, bookToPrice = 0.2, ebitToEv = 0.05, liquidity = 2e6),
+            stock("DEAR4", earningsYield = 0.05, bookToPrice = 0.2, ebitToEv = 0.05, liquidity = 9e6),
+        )
+        val plan = FactorModel.plan(mapOf("CHEAP3.SA" to 10.0, "DEAR3.SA" to 10.0), market, emptyMap(), null, emptyMap(), 0.0)
+        assertEquals(2, plan.marketSize)
+        assertEquals(0.75, plan.stocks.first { it.ticker == "CHEAP3.SA" }.scores!!.value!!, 1e-9)
+        // A class left out of the market is still scored against it.
+        assertEquals(0.25, plan.stocks.first { it.ticker == "DEAR3.SA" }.scores!!.value!!, 1e-9)
+        assertEquals((0.2 + 0.05) / 2, plan.marketMedians.getValue(Metric.EARNINGS_YIELD), 1e-9)
+    }
+
+    @Test
     fun missingRoicAndDebtAreLeftOutOfTheScoreAndTheMarket() {
         val market = listOf(
             stock("BANK4", grossProfitToAssets = null, roe = 0.2, roic = null, netDebtToEquity = null),

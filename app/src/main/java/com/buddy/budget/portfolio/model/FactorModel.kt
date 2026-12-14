@@ -160,6 +160,13 @@ object FactorModel {
     fun isJunk(stock: StockFundamentals): Boolean = (stock.earningsYield ?: 0.0) <= 0.0 || stock.equity <= 0.0
 
     /**
+     * The most traded share class of each company, so a company with several (PETR3 and PETR4) counts once. B3 codes
+     * share their first four letters across a company's classes.
+     */
+    fun onePerCompany(stocks: List<StockFundamentals>): List<StockFundamentals> =
+        stocks.groupBy { it.ticker.take(4) }.values.map { classes -> classes.maxBy { it.liquidity } }
+
+    /**
      * @param holdings share counts by ticker as typed (e.g. "WEGE3.SA").
      * @param market every stock from the data source.
      * @param momentum 12-1 return by ticker as typed; missing when prices could not be fetched.
@@ -174,7 +181,7 @@ object FactorModel {
         latestPrices: Map<String, Double>,
         investment: Double,
     ): FactorPlan {
-        val reference = market.filter { it.liquidity >= MIN_LIQUIDITY && it.price > 0 }
+        val reference = onePerCompany(market.filter { it.liquidity >= MIN_LIQUIDITY && it.price > 0 })
         val byTicker = market.associateBy { it.ticker }
         val referenceValues = Metric.entries.associateWith { metric -> reference.mapNotNull(metric.of) }
         val medians = referenceValues.mapNotNull { (metric, values) -> median(values)?.let { metric to it } }.toMap()
@@ -213,6 +220,8 @@ object FactorModel {
         val currentValues = drafts.associate { it.ticker to it.shares * (it.price ?: 0.0) }
         val currentTotal = currentValues.values.sum()
         val total = currentTotal + investment
+        // TODO: consider dividing each target by the stock's volatility (about a year of daily closes) and capping any
+        //  one stock's weight (e.g. 25%), spreading the excess over the others, so each holding adds similar risk.
         val targets = drafts.associate { draft ->
             draft.ticker to if (draft.status == FactorStatus.OK && scoreSum > 0) draft.scores!!.composite!! / scoreSum else 0.0
         }

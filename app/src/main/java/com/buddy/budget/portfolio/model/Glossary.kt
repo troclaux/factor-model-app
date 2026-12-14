@@ -15,7 +15,8 @@ object Glossary {
     private val englishFactors = listOf(
         Entry(
             "Liquid B3 market",
-            "Every stock on Fundamentus trading at least R$ 1 million a day over the last two months. Each of your stocks is " +
+            "Every stock on Fundamentus trading at least R$ 1 million a day over the last two months, one share class per " +
+                "company (the most traded), so PETR3 and PETR4 count once. Each of your stocks is " +
                 "compared against these, so a score of 0.8 means it beats 80% of them on that factor.",
         ),
         Entry(
@@ -50,7 +51,8 @@ object Glossary {
     private val portugueseFactors = listOf(
         Entry(
             "Mercado líquido da B3",
-            "Todas as ações do Fundamentus com pelo menos R$ 1 milhão negociado por dia nos últimos dois meses. Cada ação sua é " +
+            "Todas as ações do Fundamentus com pelo menos R$ 1 milhão negociado por dia nos últimos dois meses, uma classe por " +
+                "empresa (a mais negociada), então PETR3 e PETR4 contam uma vez. Cada ação sua é " +
                 "comparada com elas, então uma nota 0,8 quer dizer que ela supera 80% delas nesse fator.",
         ),
         Entry(
