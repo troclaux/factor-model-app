@@ -86,7 +86,7 @@ fun OverviewContent(viewModel: PortfolioViewModel, modifier: Modifier) {
                 if (viewModel.settings.current.mode != InputMode.SHARES) tr("Enter My portfolio as share counts in Portfolio → Holdings.")
                 else tr("Enter the shares you hold in Portfolio → Holdings, or import them."),
             )
-            Button(onClick = { viewModel.portfolioTab = 1 }) { Text(tr("Holdings")) }
+            Button(onClick = { viewModel.portfolioTab = 2 }) { Text(tr("Holdings")) }
         } else {
             HoldingsCard(viewModel, holdings, scroll)
         }

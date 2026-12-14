@@ -1,6 +1,7 @@
 package com.buddy.budget.portfolio
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,7 @@ import com.buddy.budget.portfolio.data.BancoCentral
 import com.buddy.budget.portfolio.data.DownloadException
 import com.buddy.budget.portfolio.data.Fundamentus
 import com.buddy.budget.portfolio.data.LastAnalysisRepository
+import com.buddy.budget.portfolio.data.LedgerRepository
 import com.buddy.budget.portfolio.data.Pluggy
 import com.buddy.budget.portfolio.data.PriceTable
 import com.buddy.budget.portfolio.data.SettingsRepository
@@ -26,6 +28,7 @@ import com.buddy.budget.portfolio.model.FactorPlan
 import com.buddy.budget.portfolio.model.FactorRecord
 import com.buddy.budget.portfolio.model.Frequency
 import com.buddy.budget.portfolio.model.InputMode
+import com.buddy.budget.portfolio.model.Ledger
 import com.buddy.budget.portfolio.model.PeriodMode
 import com.buddy.budget.portfolio.model.PlacedOrder
 import com.buddy.budget.portfolio.model.PortfolioInput
@@ -54,6 +57,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private val repository = SettingsRepository(application)
+    // Outside the files Android backs up to the cloud: the orders stay on this phone.
+    private val ledgerRepository = LedgerRepository(File(application.noBackupFilesDir, "carteira.db"))
     private val lastAnalysisRepository = LastAnalysisRepository(File(application.filesDir, "last_analysis.json"))
 
     var settings by mutableStateOf(repository.load())
@@ -76,7 +81,12 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     var importing by mutableStateOf(false)
         private set
-    /** Overview or Holdings. */
+    /** Orders and average prices from the imported carteira.db; null until one is imported. */
+    var ledger by mutableStateOf<Ledger?>(null)
+        private set
+    var importingLedger by mutableStateOf(false)
+        private set
+    /** Overview, Average price or Holdings. */
     var portfolioTab by mutableStateOf(0)
     /** Parameters or Results. */
     var capmTab by mutableStateOf(0)
@@ -114,6 +124,27 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         restoreLastAnalysis()
+        readLedger { load() }
+    }
+
+    /** Replaces the imported carteira.db with the one at [uri], which is only read. */
+    fun importLedger(uri: Uri) = readLedger {
+        getApplication<Application>().contentResolver.openInputStream(uri)!!.use { import(it) }
+    }
+
+    /** A failure keeps the orders shown before it. */
+    private fun readLedger(read: LedgerRepository.() -> Ledger?) {
+        importingLedger = true
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { ledgerRepository.read() }?.let { ledger = it }
+            } catch (exception: Exception) {
+                Log.e(TAG, "Could not read carteira.db", exception)
+                error = exception.message ?: tr("Import failed")
+            } finally {
+                importingLedger = false
+            }
+        }
     }
 
     /** Recomputes the last saved analysis from its stored prices, so results survive closing the app. */

@@ -145,7 +145,7 @@ fun PortfolioScreen(viewModel: PortfolioViewModel, section: PortfolioSection) {
                     )
                 )
                 when (section) {
-                    PortfolioSection.PORTFOLIO -> SectionTabs(listOf(tr("Overview"), tr("Holdings")), viewModel.portfolioTab) { viewModel.portfolioTab = it }
+                    PortfolioSection.PORTFOLIO -> SectionTabs(listOf(tr("Overview"), tr("Average price"), tr("Holdings")), viewModel.portfolioTab) { viewModel.portfolioTab = it }
                     PortfolioSection.CAPM -> SectionTabs(listOf(tr("Parameters"), tr("Results")), viewModel.capmTab) { viewModel.capmTab = it }
                     PortfolioSection.FACTORS -> {}
                 }
@@ -176,7 +176,11 @@ fun PortfolioScreen(viewModel: PortfolioViewModel, section: PortfolioSection) {
     ) { padding ->
         val modifier = Modifier.padding(padding)
         when (section) {
-            PortfolioSection.PORTFOLIO -> if (viewModel.portfolioTab == 0) OverviewContent(viewModel, modifier) else HoldingsContent(viewModel, modifier)
+            PortfolioSection.PORTFOLIO -> when (viewModel.portfolioTab) {
+                0 -> OverviewContent(viewModel, modifier)
+                1 -> AveragePriceContent(viewModel, modifier)
+                else -> HoldingsContent(viewModel, modifier)
+            }
             PortfolioSection.FACTORS -> FactorsContent(viewModel, modifier)
             PortfolioSection.CAPM -> if (viewModel.capmTab == 0) ParametersContent(viewModel, modifier) else ResultsContent(viewModel, modifier)
         }

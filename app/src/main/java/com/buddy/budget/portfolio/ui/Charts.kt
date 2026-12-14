@@ -27,7 +27,13 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.buddy.budget.i18n.tr
 import com.buddy.budget.portfolio.model.AnalysisResult
+import com.buddy.budget.portfolio.model.Movement
+import com.buddy.budget.portfolio.model.MovementType
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -150,6 +156,75 @@ fun DrawScope.drawMeanVariance(result: AnalysisResult, measurer: TextMeasurer, p
     for ((label, center, _) in labelled) {
         placeLabel(measurer, label, pointLabelStyle, center, placed, plot)
     }
+}
+
+/**
+ * The price of each purchase (dots) and the average price (stepped line) of one stock, from its first movement to
+ * [today]. Splits and bonus shares are marked, because they lower the average without any purchase.
+ */
+@Composable
+fun AveragePriceChart(movements: List<Movement>, today: LocalDate, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    val palette = themeChartPalette()
+    Canvas(modifier = modifier.fillMaxWidth().height(240.dp)) { drawAveragePrice(movements, today, measurer, palette) }
+}
+
+private fun DrawScope.drawAveragePrice(movements: List<Movement>, today: LocalDate, measurer: TextMeasurer, palette: ChartPalette) {
+    val labelStyle = TextStyle(fontSize = 10.sp, color = palette.label)
+    val purchases = movements.filter { it.type == MovementType.BUY }
+    val highest = (purchases.mapNotNull { it.price } + movements.mapNotNull { it.averageAfter }).maxOrNull() ?: return
+    val yMax = highest * 1.1
+    val firstDay = movements.minOf { it.date }
+    val days = max(1L, ChronoUnit.DAYS.between(firstDay, today))
+    // The top is left free for the names of the splits and bonuses.
+    val plot = Rect(48.dp.toPx(), 18.dp.toPx(), size.width - 8.dp.toPx(), size.height - 24.dp.toPx())
+    fun x(date: LocalDate) = plot.left + ChronoUnit.DAYS.between(firstDay, date).toFloat() / days * plot.width
+    fun y(price: Double) = plot.bottom - (price / yMax * plot.height).toFloat()
+
+    for (step in 0..4) {
+        val price = yMax * step / 4
+        drawLine(palette.grid, Offset(plot.left, y(price)), Offset(plot.right, y(price)), 1f)
+        val label = measurer.measure("%.2f".format(price), labelStyle)
+        drawText(label, topLeft = Offset(plot.left - label.size.width - 4.dp.toPx(), y(price) - label.size.height / 2))
+    }
+    val monthFormat = DateTimeFormatter.ofPattern("MM/yyyy")
+    val start = measurer.measure(firstDay.format(monthFormat), labelStyle)
+    val end = measurer.measure(tr("today"), labelStyle)
+    drawText(start, topLeft = Offset(plot.left, plot.bottom + 4.dp.toPx()))
+    drawText(end, topLeft = Offset(plot.right - end.size.width, plot.bottom + 4.dp.toPx()))
+
+    val named = mutableListOf<ClosedFloatingPointRange<Float>>()
+    // Splits first: they move the average the most, so their names win over a bonus next to them.
+    val events = movements.filter { it.type == MovementType.SPLIT || it.type == MovementType.REVERSE_SPLIT } + movements.filter { it.type == MovementType.BONUS }
+    events.forEach { event ->
+        drawLine(
+            CmlColor, Offset(x(event.date), plot.top), Offset(x(event.date), plot.bottom), 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)),
+        )
+        val label = measurer.measure(event.type.label, labelStyle)
+        val left = (x(event.date) - label.size.width / 2).coerceIn(0f, size.width - label.size.width)
+        // Names that would overlap are skipped; the list below has them all.
+        val span = left..left + label.size.width + 4.dp.toPx()
+        if (named.none { it.start <= span.endInclusive && span.start <= it.endInclusive }) {
+            drawText(label, topLeft = Offset(left, 0f))
+            named += span
+        }
+    }
+
+    // The average holds until the next movement; there is none while nothing is held.
+    val line = Path()
+    var average: Double? = null
+    movements.forEach { movement ->
+        val next = movement.averageAfter
+        average?.let { line.lineTo(x(movement.date), y(it)) }
+        if (next != null) {
+            if (average == null) line.moveTo(x(movement.date), y(next)) else line.lineTo(x(movement.date), y(next))
+        }
+        average = next
+    }
+    average?.let { line.lineTo(x(today), y(it)) }
+    drawPath(line, palette.frontier, style = Stroke(2.5.dp.toPx()))
+    purchases.forEach { purchase -> purchase.price?.let { drawCircle(HypotheticalColor, 4.5.dp.toPx(), Offset(x(purchase.date), y(it))) } }
 }
 
 private fun DrawScope.drawSquare(color: Color, center: Offset, half: Float) =

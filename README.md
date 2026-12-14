@@ -27,6 +27,8 @@ Port of the `budget.py` CLI. Three tabs: Plan, Report and History.
 ## Portfolio and CAPM features
 
 - Overview tab: the total value of "My portfolio", a ring chart, and each stock's percentage and value at Yahoo Finance's latest price (assumed to be in R$), with a button to refresh the prices. Tap a slice or a stock to highlight its slice and see its name, percentage and value in the middle of the ring
+- Average price tab: import `carteira.db`, a SQLite database generated outside the app, to see each stock's average price, quantity and cost, and when the data was updated. Tap a stock for a chart of every price paid until today against the average price, with splits and bonus shares marked, and the list of its orders, each marked as proven by a brokerage note or not. The prices are the ones paid, not adjusted for splits
+- The app only reads that database and calculates none of its numbers. It keeps a private copy outside Android's cloud backup and Buddy's own backups; importing again replaces it. Never commit a real one: the tests build theirs with invented numbers
 - Editable ticker list (B3 tickers need `.SA`) and market benchmark (default `^BVSP`)
 - Risk-free rate, daily, weekly or monthly returns, short selling on/off
 - Period as a lookback (days/weeks/months/years, ending on the last trading day of the previous month) or as start and end dates, with the end optionally set to the latest available close

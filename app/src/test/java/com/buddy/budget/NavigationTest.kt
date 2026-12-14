@@ -2,6 +2,7 @@ package com.buddy.budget
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Rule
@@ -29,9 +30,9 @@ class NavigationTest {
         compose.onNodeWithText("Analyze").assertIsDisplayed()
 
         compose.onNodeWithText("Portfolio").performClick()
-        // With nothing typed yet, Overview offers the way to Holdings; the first "Holdings" is the tab.
+        // With nothing typed yet, Overview offers the way to Holdings; so "Holdings" is a tab and a button.
         compose.onNodeWithText("Enter the shares you hold in Portfolio → Holdings, or import them.").assertIsDisplayed()
-        compose.onAllNodes(androidx.compose.ui.test.hasText("Holdings"))[1].performClick()
+        compose.onAllNodesWithText("Holdings")[1].performClick()
         compose.onNodeWithText("Open Finance (Pluggy)").assertIsDisplayed()
         compose.onNodeWithText("My portfolio").assertIsDisplayed()
     }
