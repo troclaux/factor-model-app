@@ -73,7 +73,7 @@ class AveragePriceContentTest {
     @Test
     fun showsAveragesAndOneStocksHistory() {
         show(fixture())
-        compose.onNodeWithText("Dados atualizados em 10/12/2026 · última ordem em 05/12/2026").assertIsDisplayed()
+        compose.onNodeWithText("Dados atualizados em 12/12/2026 · última ordem em 05/12/2026").assertIsDisplayed()
         compose.onNodeWithText("R$ 40,0000").assertIsDisplayed()
         compose.onNodeWithText("59,60 ações · custo R$ 281,75").assertIsDisplayed()
         compose.onNodeWithText("—").assertIsDisplayed() // EFGH4 has no company name.

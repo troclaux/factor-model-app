@@ -34,7 +34,8 @@ class LedgerRepository(private val file: File) {
     }
 
     companion object {
-        const val SCHEMA_VERSION = 2
+        /** The oldest schema the app reads. Later ones are fine while they keep the tables and columns used here. */
+        const val OLDEST_SCHEMA = 2
 
         /** Opens without write access. The error handler does nothing because Android's default one deletes the file. */
         internal fun open(file: File): SQLiteDatabase =
@@ -44,14 +45,17 @@ class LedgerRepository(private val file: File) {
             try {
                 open(file).use { database ->
                     val version = database.first("SELECT max(version) FROM schema_version") { it.getInt(0) }
-                    check(version == SCHEMA_VERSION) {
-                        tr("This database is version %s; the app expects %d. Generate or download an up-to-date carteira.db.").format(version ?: "?", SCHEMA_VERSION)
+                    check(version != null && version >= OLDEST_SCHEMA) {
+                        tr("This database is version %s; the app needs %d or later. Generate or download an up-to-date carteira.db.").format(version ?: "?", OLDEST_SCHEMA)
                     }
                     return Ledger(
                         movements = database.rawQuery(MOVEMENTS, null).use { cursor ->
                             generateSequence { if (cursor.moveToNext()) movement(cursor) else null }.toList()
                         },
-                        updatedOn = database.first("SELECT max(calculado_em) FROM movimentos_custodia") { it.getString(0) }?.let(::dateOf),
+                        // Version 2 has no log of updates, only when each movement was calculated.
+                        updatedOn = database.first(
+                            if (version >= 3) "SELECT executado_em FROM v_ultima_atualizacao" else "SELECT max(calculado_em) FROM movimentos_custodia",
+                        ) { it.getString(0) }?.let(::dateOf),
                         lastOrderOn = database.first("SELECT max(data_negocio) FROM ordens") { it.getString(0) }?.let(::dateOf),
                     )
                 }

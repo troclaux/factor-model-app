@@ -67,6 +67,17 @@ CREATE TABLE conferencia_posicao_b3(
 CREATE TABLE conferencia_proventos_mensal(
  mes TEXT PRIMARY KEY, total_banco REAL NOT NULL, total_relatorio_b3 REAL, diferenca REAL, fonte_relatorio TEXT, calculado_em TEXT NOT NULL);
 
+CREATE TABLE atualizacoes(
+ id INTEGER PRIMARY KEY CHECK(id>0),
+ executado_em TEXT NOT NULL CHECK(executado_em GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]'),
+ ultima_ordem TEXT CHECK(ultima_ordem IS NULL OR ultima_ordem GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+ ultimo_provento TEXT CHECK(ultimo_provento IS NULL OR ultimo_provento GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+ ultima_nota TEXT CHECK(ultima_nota IS NULL OR ultima_nota GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+ n_ordens INTEGER NOT NULL CHECK(n_ordens>=0), n_proventos INTEGER NOT NULL CHECK(n_proventos>=0),
+ n_ordens_comprovadas INTEGER NOT NULL CHECK(n_ordens_comprovadas>=0 AND n_ordens_comprovadas<=n_ordens),
+ n_notas INTEGER NOT NULL CHECK(n_notas>=0),
+ arquivos_fonte TEXT NOT NULL CHECK(arquivos_fonte<>''), schema_version INTEGER NOT NULL CHECK(schema_version>0), observacao TEXT);
+
 CREATE INDEX ix_ordens_ticker_data ON ordens(ticker, data_negocio);
 
 CREATE INDEX ix_ordens_nota ON ordens(nota_id);
@@ -114,3 +125,7 @@ CREATE VIEW v_proventos_por_ticker_ano AS
 CREATE VIEW v_posicao_anual AS
  SELECT p.ticker, e.razao_social, e.cnpj, p.ano, p.data_posicao, p.parcial, p.quantidade, round(p.custo_total,2) AS custo_total,
   round(p.preco_medio,4) AS preco_medio FROM posicao_anual p JOIN empresas e ON e.ticker=p.ticker ORDER BY p.ano, p.ticker;
+
+CREATE VIEW v_ultima_atualizacao AS
+ SELECT * FROM atualizacoes ORDER BY id DESC LIMIT 1;
+

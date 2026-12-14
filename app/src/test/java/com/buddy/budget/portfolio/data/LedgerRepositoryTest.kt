@@ -72,7 +72,7 @@ class LedgerRepositoryTest {
         assertEquals("1:5", movements[3].factor)
         assertEquals(10.0, movements[2].bonusCost!!, 0.0)
         assertEquals(63.64, movements[5].result!!, 0.005)
-        assertEquals(LocalDate.of(2026, 12, 10), ledger.updatedOn)
+        assertEquals(LocalDate.of(2026, 12, 12), ledger.updatedOn) // The last update, not when the movements were calculated.
         assertEquals(LocalDate.of(2026, 12, 5), ledger.lastOrderOn)
     }
 
@@ -85,6 +85,13 @@ class LedgerRepositoryTest {
     }
 
     @Test
+    fun readsVersion2AndLaterOnes() {
+        val second = repository.import(LedgerFixture.create(File(folder.root, "v2.db"), version = 2).inputStream())
+        assertEquals(LocalDate.of(2026, 12, 10), second.updatedOn)
+        assertEquals(3, repository.import(LedgerFixture.create(File(folder.root, "v4.db"), version = 4).inputStream()).positions.size)
+    }
+
+    @Test
     fun emptyDatabaseHasNoMovements() {
         val ledger = repository.import(LedgerFixture.create(File(folder.root, "empty.db"), fill = false).inputStream())
         assertTrue(ledger.movements.isEmpty())
@@ -94,9 +101,9 @@ class LedgerRepositoryTest {
     @Test
     fun rejectedFilesKeepTheEarlierCopy() {
         repository.import(original.inputStream())
-        val newer = LedgerFixture.create(File(folder.root, "v3.db"), version = 3)
-        val versionError = assertThrows(IllegalStateException::class.java) { repository.import(newer.inputStream()) }
-        assertTrue(versionError.message!!, "version 3" in versionError.message!!)
+        val older = LedgerFixture.create(File(folder.root, "v1.db"), version = 1)
+        val versionError = assertThrows(IllegalStateException::class.java) { repository.import(older.inputStream()) }
+        assertTrue(versionError.message!!, "version 1" in versionError.message!!)
 
         assertThrows(IllegalStateException::class.java) { repository.import("not a database, just some text".repeat(50).byteInputStream()) }
 

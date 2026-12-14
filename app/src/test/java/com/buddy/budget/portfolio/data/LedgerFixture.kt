@@ -8,12 +8,16 @@ object LedgerFixture {
 
     private const val STAMP = "2026-12-10T09:30:00"
 
-    fun create(file: File, version: Int = 2, fill: Boolean = true): File {
+    fun create(file: File, version: Int = 3, fill: Boolean = true): File {
         SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
-            val schema = javaClass.classLoader!!.getResource("carteira_schema_v2.sql")!!.readText()
+            val schema = javaClass.classLoader!!.getResource("carteira_schema.sql")!!.readText()
             schema.split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach(database::execSQL)
             database.execSQL("INSERT INTO schema_version VALUES ($version, '2026-01-01', 'test')")
             if (fill) fill(database)
+            if (version < 3) {
+                database.execSQL("DROP VIEW v_ultima_atualizacao")
+                database.execSQL("DROP TABLE atualizacoes")
+            }
         }
         return file
     }
@@ -33,6 +37,10 @@ object LedgerFixture {
             "INSERT INTO eventos(id, data, ticker, tipo, quantidade, fator, custo_atribuido_unit, afeta_posicao, fonte) VALUES " +
                 "(1, '2025-10-01', 'ABCD3', 'bonificacao', 2, '10%', 10, 1, 'x'), (2, '2026-01-20', 'ABCD3', 'desdobro', 88, '1:5', NULL, 1, 'x'), " +
                 "(3, '2026-02-10', 'ABCD3', 'fracao', -0.4, NULL, NULL, 1, 'x')",
+        )
+        database.execSQL(
+            "INSERT INTO atualizacoes VALUES (1, '2026-11-02 08:00:00', NULL, NULL, NULL, 5, 0, 1, 1, 'x', 3, NULL), " +
+                "(2, '2026-12-12 19:58:24', '2026-12-05', NULL, NULL, 6, 0, 1, 1, 'x', 3, NULL)",
         )
         val average = 520.0 / 110
         movement(database, "IJKL3", "2024-01-12", "compra", order = 4, quantity = 4.0, cost = 40.0, shares = 4.0, costAfter = 40.0)
