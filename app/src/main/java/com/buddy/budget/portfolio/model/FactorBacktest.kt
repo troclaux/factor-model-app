@@ -3,7 +3,10 @@ package com.buddy.budget.portfolio.model
 import com.buddy.budget.i18n.tr
 import java.time.LocalDate
 
-/** One month's factor buys that you confirmed you placed, kept to compare later against simple alternatives. */
+/**
+ * Buys typed by hand in earlier versions. The orders now come from the [Ledger]: these are only kept so they are not
+ * lost, and their first date is where the comparison starts by default.
+ */
 data class FactorRecord(
     /** ISO date (yyyy-MM-dd) of the buys. */
     val date: String = "",
@@ -14,16 +17,21 @@ data class FactorRecord(
     val spent: Map<String, Double> = emptyMap(),
     /** Each held stock's weight before the buys, for the proportional alternative. */
     val weightsBefore: Map<String, Double> = emptyMap(),
-) {
-    val totalSpent: Double get() = spent.values.sum()
-}
+)
 
-/** One buy as it was filled. */
-data class PlacedOrder(val ticker: String, val shares: Int, val price: Double)
+/** The purchases of one day, by ticker. */
+data class PurchaseDay(
+    val date: LocalDate,
+    val shares: Map<String, Double>,
+    /** Money spent, with the fees the database knows. */
+    val spent: Map<String, Double>,
+    /** Shares of every stock held before these purchases, for the alternatives. */
+    val heldBefore: Map<String, Double>,
+)
 
-/** What the same monthly money would be worth today under each way of investing it. */
+/** What the same money would be worth today under each way of investing it. */
 enum class Strategy(val englishLabel: String) {
-    ACTUAL("Your factor buys"),
+    ACTUAL("Your purchases"),
     INDEX("Ibovespa"),
     EQUAL("Equal split"),
     PROPORTIONAL("Proportional to holdings");
@@ -48,30 +56,30 @@ object FactorBacktest {
 
     const val INDEX = "^BVSP"
 
-    /** A typed B3 code as Yahoo names it: "wege3" → "WEGE3.SA". */
-    fun tickerOf(text: String): String = text.trim().uppercase().let { if (it.isEmpty() || "." in it) it else "$it.SA" }
-
-    /** The record of [orders]. Money planned for the month but not spent stays as cash; without a plan, only what was spent counts. */
-    fun recordOf(date: LocalDate, orders: List<PlacedOrder>, planned: Double?, weightsBefore: Map<String, Double>): FactorRecord {
-        val spent = orders.associate { it.ticker to it.shares * it.price }
-        return FactorRecord(
-            date = date.toString(),
-            investment = maxOf(planned ?: 0.0, spent.values.sum()),
-            shares = orders.associate { it.ticker to it.shares },
-            spent = spent,
-            weightsBefore = weightsBefore,
-        )
-    }
+    /** The purchases in [movements] from [since] on, grouped by day, with tickers as Yahoo names them. */
+    fun purchaseDays(movements: List<Movement>, since: LocalDate): List<PurchaseDay> =
+        movements.withIndex().filter { (_, movement) -> movement.type == MovementType.BUY && movement.date >= since }
+            .groupBy { (_, movement) -> movement.date }.toSortedMap()
+            .map { (date, purchases) ->
+                val before = movements.take(purchases.first().index)
+                val byTicker = purchases.map { it.value }.groupBy { it.ticker + ".SA" }
+                PurchaseDay(
+                    date = date,
+                    shares = byTicker.mapValues { (_, bought) -> bought.sumOf { it.quantity } },
+                    spent = byTicker.mapValues { (_, bought) -> bought.sumOf { it.cost ?: 0.0 } },
+                    heldBefore = before.associate { it.ticker + ".SA" to it.sharesAfter }.filterValues { it > 0 },
+                )
+            }
 
     /**
-     * Values every record's money today under each strategy. [growth] is the adjusted close today divided by the
-     * adjusted close on the record's date (so dividends count), or null when unknown. [closeThatDay] is the price the
-     * stock closed at on that date. Your actual buys are the shares you bought, so paying less than the close is a gain
-     * from day one, and the money they didn't spend stays as cash; the alternatives invest all of it at the close, in
-     * fractions of shares.
+     * Values every day's purchases today under each strategy. [growth] is the adjusted close today divided by the
+     * adjusted close on that date (so dividends count), or null when unknown. [closeThatDay] is the price the stock
+     * closed at on that date. Your actual buys are the shares you bought, so paying less than the close is a gain from
+     * day one; the alternatives invest the same money at the close, in fractions of shares, in the stocks you held
+     * that day or bought on it.
      */
     fun compare(
-        records: List<FactorRecord>,
+        days: List<PurchaseDay>,
         closeThatDay: (ticker: String, date: LocalDate) -> Double?,
         growth: (ticker: String, date: LocalDate) -> Double?,
     ): FactorComparison {
@@ -80,28 +88,26 @@ object FactorBacktest {
             amount * (growth(ticker, date) ?: 1.0.also { missing += ticker })
         }
         val results = Strategy.entries.map { strategy ->
-            val value = records.sumOf { record ->
-                val date = LocalDate.parse(record.date)
-                val cash = record.investment - record.totalSpent
+            val value = days.sumOf { day ->
+                val money = day.spent.values.sum()
+                val stocks = day.heldBefore.keys + day.shares.keys
                 when (strategy) {
-                    Strategy.ACTUAL -> {
-                        // Without prices the money counts as it was paid.
-                        val worthThatDay = record.spent.mapValues { (ticker, paid) ->
-                            closeThatDay(ticker, date)?.let { close -> record.shares.getValue(ticker) * close } ?: paid
-                        }
-                        valueOf(worthThatDay, date) + cash
-                    }
-                    Strategy.INDEX -> valueOf(mapOf(INDEX to record.investment), date)
-                    Strategy.EQUAL -> valueOf(record.weightsBefore.keys.associateWith { record.investment / record.weightsBefore.size }, date)
+                    // Without prices the money counts as it was paid.
+                    Strategy.ACTUAL -> valueOf(
+                        day.spent.mapValues { (ticker, paid) -> closeThatDay(ticker, day.date)?.let { close -> day.shares.getValue(ticker) * close } ?: paid },
+                        day.date,
+                    )
+                    Strategy.INDEX -> valueOf(mapOf(INDEX to money), day.date)
+                    Strategy.EQUAL -> valueOf(stocks.associateWith { money / stocks.size }, day.date)
                     Strategy.PROPORTIONAL -> {
-                        val total = record.weightsBefore.values.sum()
+                        val worth = day.heldBefore.mapValues { (ticker, shares) -> shares * (closeThatDay(ticker, day.date) ?: 0.0.also { missing += ticker }) }
+                        val total = worth.values.sum()
                         // With nothing held yet, proportional has nothing to follow: split equally.
-                        val weights = if (total > 0) record.weightsBefore.mapValues { it.value / total } else record.weightsBefore.mapValues { 1.0 / record.weightsBefore.size }
-                        valueOf(weights.mapValues { it.value * record.investment }, date)
+                        valueOf(if (total > 0) worth.filterValues { it > 0 }.mapValues { it.value / total * money } else stocks.associateWith { money / stocks.size }, day.date)
                     }
                 }
             }
-            StrategyResult(strategy, records.sumOf { it.investment }, value)
+            StrategyResult(strategy, days.sumOf { it.spent.values.sum() }, value)
         }
         return FactorComparison(results, missing)
     }

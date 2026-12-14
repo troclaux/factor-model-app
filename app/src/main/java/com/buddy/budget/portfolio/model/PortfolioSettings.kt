@@ -70,8 +70,10 @@ data class PortfolioSettings(
     val pluggyClientId: String = "",
     val pluggyClientSecret: String = "",
     val pluggyItemIds: String = "",
-    /** Factor buys you confirmed you placed, oldest first; kept here so they are saved and backed up with the settings. */
+    /** Buys typed by hand in earlier versions, oldest first; see [FactorRecord]. */
     val factorRecords: List<FactorRecord> = emptyList(),
+    /** ISO date (yyyy-MM-dd) the track record counts purchases from; empty until picked. */
+    val trackRecordSince: String = "",
     /** This month's amount for the Factors tab, as typed. */
     val monthlyInvestment: String = "",
 )

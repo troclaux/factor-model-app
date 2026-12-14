@@ -25,12 +25,11 @@ import com.buddy.budget.portfolio.model.FactorComparison
 import com.buddy.budget.portfolio.model.FactorDebug
 import com.buddy.budget.portfolio.model.FactorModel
 import com.buddy.budget.portfolio.model.FactorPlan
-import com.buddy.budget.portfolio.model.FactorRecord
 import com.buddy.budget.portfolio.model.Frequency
 import com.buddy.budget.portfolio.model.InputMode
 import com.buddy.budget.portfolio.model.Ledger
+import com.buddy.budget.portfolio.model.MovementType
 import com.buddy.budget.portfolio.model.PeriodMode
-import com.buddy.budget.portfolio.model.PlacedOrder
 import com.buddy.budget.portfolio.model.PortfolioInput
 import com.buddy.budget.portfolio.model.PortfolioSettings
 import com.buddy.budget.portfolio.model.parseDate
@@ -102,8 +101,6 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     var comparingFactors by mutableStateOf(false)
         private set
-    var recordingOrders by mutableStateOf(false)
-        private set
     /** Latest price by ticker for the Overview tab; a stock whose price failed is in [holdingPriceErrors] instead. */
     var holdingPrices by mutableStateOf<Map<String, Double>>(emptyMap())
         private set
@@ -137,7 +134,10 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         importingLedger = true
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { ledgerRepository.read() }?.let { ledger = it }
+                withContext(Dispatchers.IO) { ledgerRepository.read() }?.let {
+                    ledger = it
+                    factorComparison = null
+                }
             } catch (exception: Exception) {
                 Log.e(TAG, "Could not read carteira.db", exception)
                 error = exception.message ?: tr("Import failed")
@@ -490,74 +490,31 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /**
-     * Saves the buys you made so they can be compared later. [plan] is the one they came from, or null for orders typed
-     * on their own; the weights you held then come from the plan, or from that day's closes. [edited] is the record these
-     * orders replace. [onSaved] runs on success.
-     */
-    fun recordFactorOrders(date: LocalDate, orders: List<PlacedOrder>, plan: FactorPlan?, edited: FactorRecord?, onSaved: () -> Unit) {
-        val holdings = factorHoldings(settings)
-        recordingOrders = true
-        viewModelScope.launch {
-            try {
-                val weightsBefore = when {
-                    edited != null && date.toString() == edited.date -> edited.weightsBefore
-                    plan != null && date == factorPlannedAt?.toLocalDate() ->
-                        plan.stocks.filter { it.price != null }.associate { it.ticker to it.currentWeight }
-                    else -> weightsOn(date, holdings)
-                }
-                // An edited record keeps the month's money if part of it had been left as cash.
-                val planned = plan?.investment ?: edited?.let { saved -> saved.investment.takeIf { it - saved.totalSpent > 0.005 } }
-                val record = FactorBacktest.recordOf(date, orders, planned, weightsBefore)
-                Log.i(TAG, "Factors: recorded $record")
-                update { it.copy(factorRecords = (it.factorRecords - setOfNotNull(edited) + record).sortedBy { saved -> saved.date }) }
-                factorComparison = null
-                onSaved()
-            } catch (exception: DownloadException) {
-                Log.e(TAG, "Could not record orders of $date", exception)
-                downloadFailure = exception.message
-            } finally {
-                recordingOrders = false
-            }
-        }
-    }
+    /** The day the track record starts: the one picked, else the first one recorded by hand before, else the first purchase. */
+    val trackRecordSince: LocalDate?
+        get() = parseDate(settings.trackRecordSince)
+            ?: settings.factorRecords.firstOrNull()?.let { parseDate(it.date) }
+            ?: ledger?.movements?.filter { it.type == MovementType.BUY }?.minOfOrNull { it.date }
 
-    /** Each holding's share of the portfolio at the closes of [date]. Stocks without prices are left out, with a warning. */
-    private suspend fun weightsOn(date: LocalDate, holdings: Map<String, Double>): Map<String, Double> {
-        val outcomes = coroutineScope {
-            holdings.keys.map { ticker ->
-                // Two weeks back, so holidays still leave enough closes.
-                async { ticker to runCatching { YahooFinance.fetchPrices(listOf(ticker), date.minusDays(14), date.plusDays(1), Frequency.DAILY) } }
-            }.awaitAll()
-        }
-        val failures = outcomes.mapNotNull { (_, outcome) -> outcome.exceptionOrNull()?.describe() }.joinToString("\n")
-        val values = outcomes.mapNotNull { (ticker, outcome) ->
-            outcome.getOrNull()?.let { ticker to holdings.getValue(ticker) * it.prices.last()[0] }
-        }.toMap()
-        // Without any weights there is nothing to compare the orders against later.
-        if (values.isEmpty()) {
-            obtaining(tr("the closing prices of your stocks on %s from Yahoo Finance").format(date)) { throw IllegalStateException(failures) }
-        }
-        if (failures.isNotEmpty()) error = tr("Orders saved. These stocks had no prices, so the comparisons leave them out:") + "\n" + failures
-        return values.mapValues { (_, value) -> value / values.values.sum() }
-    }
-
-    fun deleteFactorRecord(record: FactorRecord) {
-        update { it.copy(factorRecords = it.factorRecords - record) }
+    fun setTrackRecordSince(date: String) {
+        update { it.copy(trackRecordSince = date) }
         factorComparison = null
     }
 
-    /** Values the recorded buys today against the Ibovespa, an equal split and a split by holdings. */
-    fun compareFactorRecords() {
-        val records = settings.factorRecords
-        if (records.isEmpty()) return
+    /** Values the purchases in carteira.db today against the Ibovespa, an equal split and a split by holdings. */
+    fun comparePurchases() {
+        val days = FactorBacktest.purchaseDays(ledger?.movements ?: return, trackRecordSince ?: return)
+        if (days.isEmpty()) {
+            error = tr("There are no purchases from this date on.")
+            return
+        }
         comparingFactors = true
         error = null
         viewModelScope.launch {
             try {
-                val tickers = records.flatMap { it.spent.keys + it.weightsBefore.keys }.toSet() + FactorBacktest.INDEX
-                // A week before the first record, so its date has a close at or before it.
-                val start = records.minOf { LocalDate.parse(it.date) }.minusDays(7)
+                val tickers = days.flatMap { it.spent.keys + it.heldBefore.keys }.toSet() + FactorBacktest.INDEX
+                // A week before the first purchase, so its date has a close at or before it.
+                val start = days.first().date.minusDays(7)
                 val end = LocalDate.now().plusDays(1)
                 val fetched = coroutineScope {
                     tickers.map { ticker ->
@@ -574,13 +531,12 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                     outcome.exceptionOrNull()?.let { ticker to it.describe().removePrefix("$ticker: ") }
                 }.toMap()
                 val comparison = FactorBacktest.compare(
-                    records,
+                    days,
                     closeThatDay = { ticker, date -> series[ticker]?.let { FactorBacktest.closeOn(it, date)?.traded } },
                     growth = { ticker, date ->
                         series[ticker]?.let { closes -> FactorBacktest.closeOn(closes, date)?.let { closes.last().second.adjusted / it.adjusted } }
                     },
                 ).copy(errors = errors)
-                Log.i(TAG, "Factors: comparison $comparison")
                 factorComparison = comparison
             } catch (exception: Exception) {
                 Log.e(TAG, "Factor comparison failed", exception)

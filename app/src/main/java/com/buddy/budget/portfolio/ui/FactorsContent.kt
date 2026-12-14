@@ -2,17 +2,10 @@ package com.buddy.budget.portfolio.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import com.buddy.budget.portfolio.model.FactorRecord
 import androidx.compose.ui.Alignment
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,9 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -48,14 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.buddy.budget.i18n.tr
 import com.buddy.budget.portfolio.PortfolioViewModel
-import com.buddy.budget.portfolio.model.FactorBacktest
 import com.buddy.budget.portfolio.model.FactorDebug
 import com.buddy.budget.portfolio.model.FactorGuide
 import com.buddy.budget.portfolio.model.FactorPlan
@@ -63,13 +52,9 @@ import com.buddy.budget.portfolio.model.FactorReport
 import com.buddy.budget.portfolio.model.FactorStatus
 import com.buddy.budget.portfolio.model.Glossary
 import com.buddy.budget.portfolio.model.MissingMetrics
-import com.buddy.budget.portfolio.model.PlacedOrder
-import com.buddy.budget.portfolio.model.parseDate
-import com.buddy.budget.portfolio.model.parseNumber
 import com.buddy.budget.portfolio.model.percent
 import com.buddy.budget.portfolio.model.shareCount
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 @Composable
 fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
@@ -106,11 +91,10 @@ fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
                 item { FactorReportActions(plan, debug) }
             }
             item { OrdersCard(plan) }
-            if (plan.stocks.any { it.sharesToBuy > 0 } && !viewModel.factorPlanOutdated) item { RecordOrdersButton(viewModel, plan) }
             item { ScoresCard(plan) }
             viewModel.factorDebug?.let { debug -> item { WhyCard(plan, debug) } }
         }
-        if (viewModel.settings.factorRecords.isNotEmpty() || viewModel.heldTickers.isNotEmpty()) item { TrackRecordCard(viewModel) }
+        item { TrackRecordCard(viewModel) }
         item { BookNoteCard() }
         item { GlossaryCard(FactorGuide.sections, tr("Each factor explained, with examples")) }
         item { GlossaryCard(listOf(tr("Factors") to Glossary.factors)) }
@@ -345,134 +329,21 @@ private fun FactorReportActions(plan: FactorPlan, debug: FactorDebug) {
     }
 }
 
-/** Records the suggested buys, after you adjust them to what you actually bought. */
-@Composable
-private fun RecordOrdersButton(viewModel: PortfolioViewModel, plan: FactorPlan) {
-    var editing by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Default.CheckCircle, contentDescription = null, Modifier.size(18.dp))
-        Text(tr("I placed these orders"), Modifier.padding(start = 8.dp))
-    }
-    if (editing) OrdersDialog(viewModel, plan = plan) { editing = false }
-}
-
-/** The stocks, date, shares and prices of the orders you made, filled in from the [plan] they came from or the [edited] record. */
-@Composable
-private fun OrdersDialog(viewModel: PortfolioViewModel, plan: FactorPlan? = null, edited: FactorRecord? = null, onClose: () -> Unit) {
-    var date by remember { mutableStateOf(edited?.date ?: LocalDate.now().toString()) }
-    var newTicker by remember { mutableStateOf("") }
-    val tickers = remember {
-        val suggested = plan?.stocks?.filter { it.sharesToBuy > 0 }?.map { it.ticker }.orEmpty()
-        (edited?.shares?.keys.orEmpty() + suggested + viewModel.heldTickers).distinct().toMutableStateList()
-    }
-    val shares = remember {
-        mutableStateMapOf<String, String>().apply {
-            plan?.stocks?.filter { it.sharesToBuy > 0 }?.forEach { put(it.ticker, it.sharesToBuy.toString()) }
-            edited?.shares?.forEach { (ticker, count) -> put(ticker, count.toString()) }
-        }
-    }
-    val prices = remember {
-        mutableStateMapOf<String, String>().apply {
-            plan?.stocks?.forEach { stock -> stock.price?.let { put(stock.ticker, "%.2f".format(it)) } }
-            edited?.shares?.forEach { (ticker, count) -> put(ticker, "%.2f".format((edited.spent[ticker] ?: 0.0) / count)) }
-        }
-    }
-    val bought = tickers.filter { (shares[it]?.toIntOrNull() ?: 0) > 0 }
-    val orders = bought.mapNotNull { ticker ->
-        parseNumber(prices[ticker].orEmpty())?.takeIf { it > 0 }?.let { PlacedOrder(ticker, shares.getValue(ticker).toInt(), it) }
-    }
-    val day = parseDate(date)?.takeIf { it <= LocalDate.now() }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(tr("Orders I made")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DateField(tr("Date"), date) { date = it }
-                if (day == null) {
-                    Text(tr("The date can't be in the future."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                Text(tr("Fill in what you bought and leave the other stocks empty."), style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = newTicker,
-                        onValueChange = { newTicker = it },
-                        label = { Text(tr("Another stock")) },
-                        placeholder = { Text("WEGE3") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = {
-                            val ticker = FactorBacktest.tickerOf(newTicker)
-                            tickers.remove(ticker)
-                            tickers.add(0, ticker)
-                            newTicker = ""
-                        },
-                        enabled = newTicker.isNotBlank(),
-                    ) { Text(tr("Add")) }
-                }
-                tickers.forEach { ticker ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = shares[ticker].orEmpty(),
-                            onValueChange = { text -> shares[ticker] = text.filter(Char::isDigit) },
-                            label = { Text(tr("%s shares").format(shortTicker(ticker))) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = prices[ticker].orEmpty(),
-                            onValueChange = { text -> prices[ticker] = text },
-                            label = { Text(tr("Price paid")) },
-                            isError = ticker in bought && orders.none { it.ticker == ticker },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                TableRow(listOf(tr("Total"), money(orders.sumOf { it.shares * it.price })))
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { viewModel.recordFactorOrders(day!!, orders, plan, edited, onClose) },
-                enabled = day != null && orders.isNotEmpty() && orders.size == bought.size && !viewModel.recordingOrders,
-            ) { Text(tr(if (viewModel.recordingOrders) "Fetching data…" else "Save")) }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text(tr("Cancel")) } },
-    )
-}
-
-/** The recorded months and how their money did against simple alternatives. */
+/** How the money of the purchases in carteira.db did against simple alternatives. */
 @Composable
 private fun TrackRecordCard(viewModel: PortfolioViewModel) {
-    var deleting by remember { mutableStateOf<FactorRecord?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<FactorRecord?>(null) }
     SectionCard(tr("Track record")) {
         Text(
-            tr("What the money you recorded is worth today, against putting the same money on the same days in the Ibovespa, equally in each stock you held, or in proportion to your holdings. Dividends count; your unspent money stays as cash."),
+            tr("What your purchases are worth today, against putting the same money on the same days in the Ibovespa, equally in each stock you held, or in proportion to your holdings. Dividends count. Shares you sold later count as if you still had them."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        viewModel.settings.factorRecords.forEach { record ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${record.date}  ·  ${money(record.totalSpent)}  ·  " + record.shares.entries.joinToString { (ticker, shares) -> "$shares ${shortTicker(ticker)}" },
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { editing = record }) { Icon(Icons.Default.Edit, contentDescription = tr("Edit")) }
-                IconButton(onClick = { deleting = record }) { Icon(Icons.Default.Delete, contentDescription = tr("Delete")) }
-            }
-        }
-        OutlinedButton(onClick = { adding = true }, enabled = viewModel.heldTickers.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-            Text(tr("Add orders I made"))
-        }
-        if (viewModel.settings.factorRecords.isNotEmpty()) {
-            Button(onClick = viewModel::compareFactorRecords, enabled = !viewModel.comparingFactors, modifier = Modifier.fillMaxWidth()) {
+        val since = viewModel.trackRecordSince
+        if (viewModel.ledger == null || since == null) {
+            Text(tr("Your orders come from carteira.db: import it in Portfolio → Average price."), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            DateField(tr("Purchases since"), since.toString(), viewModel::setTrackRecordSince)
+            Button(onClick = viewModel::comparePurchases, enabled = !viewModel.comparingFactors, modifier = Modifier.fillMaxWidth()) {
                 Text(tr(if (viewModel.comparingFactors) "Fetching data…" else "Compare"))
             }
         }
@@ -495,21 +366,6 @@ private fun TrackRecordCard(viewModel: PortfolioViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-    if (adding) OrdersDialog(viewModel) { adding = false }
-    editing?.let { record -> OrdersDialog(viewModel, edited = record) { editing = null } }
-    deleting?.let { record ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(tr("Delete the record of %s?").format(record.date)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteFactorRecord(record)
-                    deleting = null
-                }) { Text(tr("Delete")) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel")) } },
-        )
     }
 }
 

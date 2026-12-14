@@ -6,18 +6,17 @@ import java.time.LocalDate
 
 class FactorBacktestTest {
 
-    private val january = FactorRecord(
-        date = "2026-01-15",
-        investment = 100.0,
-        shares = mapOf("AAAA3.SA" to 9),
-        spent = mapOf("AAAA3.SA" to 90.0),
-        weightsBefore = mapOf("AAAA3.SA" to 0.25, "BBBB3.SA" to 0.75),
+    private val january = PurchaseDay(
+        date = LocalDate.of(2026, 1, 15),
+        shares = mapOf("AAAA3.SA" to 10.0),
+        spent = mapOf("AAAA3.SA" to 100.0),
+        heldBefore = mapOf("AAAA3.SA" to 1.0, "BBBB3.SA" to 3.0),
     )
 
     // Since January AAAA3 doubled, BBBB3 is flat and the index rose 10%.
     private val growth = mapOf("AAAA3.SA" to 2.0, "BBBB3.SA" to 1.0, FactorBacktest.INDEX to 1.1)
 
-    // Everything closed at 10 that day, which is also what January's 9 shares cost.
+    // Everything closed at 10 that day, which is also what January's shares cost.
     private val closes = { _: String, _: LocalDate -> 10.0 }
 
     private fun valueOf(comparison: FactorComparison, strategy: Strategy) = comparison.results.single { it.strategy == strategy }.value
@@ -25,17 +24,16 @@ class FactorBacktestTest {
     @Test
     fun valuesEachStrategyFromTheSameMoney() {
         val comparison = FactorBacktest.compare(listOf(january), closes) { ticker, _ -> growth[ticker] }
-        // 90 in AAAA3 doubles; the 10 not spent stays cash.
-        assertEquals(190.0, valueOf(comparison, Strategy.ACTUAL), 1e-9)
+        assertEquals(200.0, valueOf(comparison, Strategy.ACTUAL), 1e-9)
         assertEquals(110.0, valueOf(comparison, Strategy.INDEX), 1e-9)
         assertEquals(150.0, valueOf(comparison, Strategy.EQUAL), 1e-9)
         assertEquals(125.0, valueOf(comparison, Strategy.PROPORTIONAL), 1e-9)
         comparison.results.forEach { assertEquals(100.0, it.invested, 0.0) }
-        assertEquals(0.9, comparison.results.single { it.strategy == Strategy.ACTUAL }.gain, 1e-9)
+        assertEquals(1.0, comparison.results.single { it.strategy == Strategy.ACTUAL }.gain, 1e-9)
     }
 
     @Test
-    fun tickersWithoutPricesCountAsCash() {
+    fun tickersWithoutPricesCountAsPaid() {
         val comparison = FactorBacktest.compare(listOf(january), closes) { ticker, _ -> growth[ticker].takeIf { ticker != "BBBB3.SA" } }
         assertEquals(setOf("BBBB3.SA"), comparison.missing)
         assertEquals(150.0, valueOf(comparison, Strategy.EQUAL), 1e-9)
@@ -43,41 +41,51 @@ class FactorBacktestTest {
 
     @Test
     fun valuesTheSharesBoughtWhateverThePricePaid() {
-        // 10 shares at 9.00 on a day that closed at 10.00: worth 100 that day, 200 after doubling, plus the 10 not spent.
-        val cheaper = january.copy(shares = mapOf("AAAA3.SA" to 10))
+        // 10 shares at 9.00 on a day that closed at 10.00: worth 100 that day, 200 after doubling.
+        val cheaper = january.copy(spent = mapOf("AAAA3.SA" to 90.0))
         val comparison = FactorBacktest.compare(listOf(cheaper), closes) { ticker, _ -> growth[ticker] }
-        assertEquals(210.0, valueOf(comparison, Strategy.ACTUAL), 1e-9)
-        // Without prices it stays at what was paid.
+        assertEquals(200.0, valueOf(comparison, Strategy.ACTUAL), 1e-9)
+        // Without prices it stays at what was paid, under every strategy.
         val unknown = FactorBacktest.compare(listOf(cheaper), { _, _ -> null }) { _, _ -> null }
-        assertEquals(100.0, valueOf(unknown, Strategy.ACTUAL), 1e-9)
+        unknown.results.forEach { assertEquals(90.0, it.value, 1e-9) }
     }
 
     @Test
-    fun completesTypedTickers() {
-        assertEquals("WEGE3.SA", FactorBacktest.tickerOf(" wege3 "))
-        assertEquals("WEGE3.SA", FactorBacktest.tickerOf("WEGE3.SA"))
+    fun splitsTheFirstPurchaseAmongTheStocksBought() {
+        val first = january.copy(heldBefore = emptyMap())
+        val comparison = FactorBacktest.compare(listOf(first), closes) { ticker, _ -> growth[ticker] }
+        assertEquals(200.0, valueOf(comparison, Strategy.EQUAL), 1e-9)
+        assertEquals(200.0, valueOf(comparison, Strategy.PROPORTIONAL), 1e-9)
     }
 
     @Test
-    fun usesEachRecordsOwnDate() {
-        val february = january.copy(date = "2026-02-15")
+    fun usesEachPurchasesOwnDate() {
+        val february = january.copy(date = LocalDate.of(2026, 2, 15))
         val comparison = FactorBacktest.compare(listOf(january, february), closes) { _, date -> if (date.monthValue == 1) 2.0 else 1.0 }
-        // January: 90 doubles plus 10 cash; February: flat, 90 plus 10 cash.
-        assertEquals(190.0 + 100.0, valueOf(comparison, Strategy.ACTUAL), 1e-9)
+        assertEquals(200.0 + 100.0, valueOf(comparison, Strategy.ACTUAL), 1e-9)
         assertEquals(200.0, comparison.results.first().invested, 0.0)
     }
 
+    private fun movement(ticker: String, date: String, type: MovementType, quantity: Double, cost: Double?, sharesAfter: Double) = Movement(
+        ticker, null, LocalDate.parse(date), type, quantity, null, null, cost, sharesAfter, 0.0, null, null, null, null, null,
+    )
+
     @Test
-    fun recordsOrdersAtThePricePaid() {
-        val date = LocalDate.of(2026, 1, 15)
-        val orders = listOf(PlacedOrder("AAAA3.SA", 3, 10.5), PlacedOrder("BBBB3.SA", 2, 20.0))
-        val planned = FactorBacktest.recordOf(date, orders, planned = 100.0, weightsBefore = mapOf("AAAA3.SA" to 1.0))
-        assertEquals("2026-01-15", planned.date)
-        assertEquals(mapOf("AAAA3.SA" to 31.5, "BBBB3.SA" to 40.0), planned.spent)
-        assertEquals(100.0, planned.investment, 0.0)
-        // Without a plan, or when more was spent than planned, the money invested is what was spent.
-        assertEquals(71.5, FactorBacktest.recordOf(date, orders, null, emptyMap()).investment, 1e-9)
-        assertEquals(71.5, FactorBacktest.recordOf(date, orders, 50.0, emptyMap()).investment, 1e-9)
+    fun groupsPurchasesByDayWithWhatWasHeldBefore() {
+        val movements = listOf(
+            movement("AAAA3", "2025-12-01", MovementType.BUY, 5.0, 50.0, 5.0),
+            movement("CCCC3", "2025-12-01", MovementType.BUY, 1.0, 10.0, 1.0),
+            movement("AAAA3", "2025-12-20", MovementType.SPLIT, 5.0, null, 10.0),
+            movement("CCCC3", "2025-12-21", MovementType.SELL, -1.0, 9.0, 0.0),
+            movement("AAAA3", "2026-01-15", MovementType.BUY, 2.0, 12.0, 12.0),
+            movement("BBBB3", "2026-01-15", MovementType.BUY, 3.0, 30.0, 3.0),
+            movement("BBBB3", "2026-01-15", MovementType.BUY, 1.0, 11.0, 4.0),
+        )
+        val day = FactorBacktest.purchaseDays(movements, LocalDate.of(2026, 1, 1)).single()
+        assertEquals(mapOf("AAAA3.SA" to 2.0, "BBBB3.SA" to 4.0), day.shares)
+        assertEquals(mapOf("AAAA3.SA" to 12.0, "BBBB3.SA" to 41.0), day.spent)
+        assertEquals(mapOf("AAAA3.SA" to 10.0), day.heldBefore)
+        assertEquals(2, FactorBacktest.purchaseDays(movements, LocalDate.of(2025, 1, 1)).size)
     }
 
     @Test
