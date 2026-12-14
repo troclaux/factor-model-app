@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buddy.budget.i18n.AppLanguage
 import com.buddy.budget.portfolio.PortfolioViewModel
@@ -36,6 +37,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BuddyTheme {
+                // Every time the app is opened or comes back, so the orders are the newest.
+                val portfolioViewModel: PortfolioViewModel = viewModel()
+                LifecycleStartEffect(portfolioViewModel) {
+                    portfolioViewModel.syncLedger()
+                    onStopOrDispose { }
+                }
                 var selectedScreen by rememberSaveable { mutableIntStateOf(0) }
                 Scaffold(
                     bottomBar = {
@@ -62,8 +69,7 @@ class MainActivity : ComponentActivity() {
                             val viewModel: BudgetViewModel = viewModel()
                             BudgetScreen(viewModel = viewModel)
                         } else {
-                            val viewModel: PortfolioViewModel = viewModel()
-                            PortfolioScreen(viewModel = viewModel, section = PortfolioSection.entries[selectedScreen - 1])
+                            PortfolioScreen(viewModel = portfolioViewModel, section = PortfolioSection.entries[selectedScreen - 1])
                         }
                     }
                 }

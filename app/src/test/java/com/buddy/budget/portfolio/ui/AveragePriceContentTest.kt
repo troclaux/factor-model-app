@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.buddy.budget.i18n.AppLanguage
 import com.buddy.budget.i18n.Language
+import com.buddy.budget.portfolio.data.DriveLink
 import com.buddy.budget.portfolio.data.LedgerFixture
 import com.buddy.budget.portfolio.data.LedgerRepository
 import com.buddy.budget.portfolio.model.Ledger
@@ -54,8 +55,8 @@ class AveragePriceContentTest {
         AppLanguage.current = Language.EN
     }
 
-    private fun show(ledger: Ledger?) = compose.setContent {
-        BuddyTheme { Surface { AveragePriceList(ledger, importing = false, today = LocalDate.of(2026, 12, 14), onImport = {}) } }
+    private fun show(ledger: Ledger?, link: DriveLink = DriveLink(), error: String? = null) = compose.setContent {
+        BuddyTheme { Surface { AveragePriceList(ledger, today = LocalDate.of(2026, 12, 14)) { DriveSync(link, syncing = false, error, {}, { true }) } } }
     }
 
     private fun shoot(name: String) = System.getenv("SHOTS")?.let { directory ->
@@ -94,8 +95,17 @@ class AveragePriceContentTest {
     }
 
     @Test
+    fun aFailedSyncKeepsTheDataAndTheLastSyncsDate() {
+        show(fixture(), DriveLink("folder-123", "2026-12-14T20:31:05"), error = "Sem conexão com o Google Drive.")
+        compose.onNodeWithText("Última sincronização com o Google Drive em 14/12/2026 20:31").assertIsDisplayed()
+        compose.onNodeWithText("A última sincronização falhou: Sem conexão com o Google Drive.").assertIsDisplayed()
+        compose.onNodeWithText("ABCD3").assertIsDisplayed()
+        shoot("sync")
+    }
+
+    @Test
     fun asksForTheFileWhenThereIsNone() {
         show(null)
-        compose.onNodeWithText("Importe o carteira.db para ver seus preços médios e quanto você pagou ao longo do tempo.").assertIsDisplayed()
+        compose.onNodeWithText("Sincronize ou importe o carteira.db para ver seus preços médios e quanto você pagou ao longo do tempo.").assertIsDisplayed()
     }
 }

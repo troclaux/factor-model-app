@@ -1,6 +1,8 @@
 package com.buddy.budget.portfolio
 
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -10,7 +12,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.buddy.budget.portfolio.data.BancoCentral
 import com.buddy.budget.portfolio.data.DownloadException
+import com.buddy.budget.portfolio.data.DriveAuthorization
+import com.buddy.budget.portfolio.data.DriveLink
+import com.buddy.budget.portfolio.data.DriveLinkRepository
+import com.buddy.budget.portfolio.data.DriveTokenRejected
 import com.buddy.budget.portfolio.data.Fundamentus
+import com.buddy.budget.portfolio.data.GoogleDrive
 import com.buddy.budget.portfolio.data.LastAnalysisRepository
 import com.buddy.budget.portfolio.data.LedgerRepository
 import com.buddy.budget.portfolio.data.Pluggy
@@ -42,6 +49,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.math.roundToLong
@@ -58,6 +66,9 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     private val repository = SettingsRepository(application)
     // Outside the files Android backs up to the cloud: the orders stay on this phone.
     private val ledgerRepository = LedgerRepository(File(application.noBackupFilesDir, "carteira.db"))
+    private val driveLinkRepository = DriveLinkRepository(File(application.noBackupFilesDir, "drive_link.json"))
+    private val driveAuthorization by lazy { DriveAuthorization(application) }
+    private val googleDrive = GoogleDrive()
     private val lastAnalysisRepository = LastAnalysisRepository(File(application.filesDir, "last_analysis.json"))
 
     var settings by mutableStateOf(repository.load())
@@ -84,6 +95,17 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     var ledger by mutableStateOf<Ledger?>(null)
         private set
     var importingLedger by mutableStateOf(false)
+        private set
+    /** The Drive folder carteira.db is synced from. */
+    var driveLink by mutableStateOf(driveLinkRepository.load())
+        private set
+    var syncingLedger by mutableStateOf(false)
+        private set
+    /** Why the last sync failed; null when it worked. */
+    var syncError by mutableStateOf<String?>(null)
+        private set
+    /** Google's consent screen, waiting to be opened. */
+    var driveConsent by mutableStateOf<PendingIntent?>(null)
         private set
     /** Overview, Average price or Holdings. */
     var portfolioTab by mutableStateOf(0)
@@ -127,6 +149,84 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     /** Replaces the imported carteira.db with the one at [uri], which is only read. */
     fun importLedger(uri: Uri) = readLedger {
         getApplication<Application>().contentResolver.openInputStream(uri)!!.use { import(it) }
+    }
+
+    /** Syncs from the Drive folder in [text], a link or an id, from now on; blank stops syncing. False when it is neither. */
+    fun setDriveFolder(text: String): Boolean {
+        val folderId = if (text.isBlank()) "" else GoogleDrive.folderIdOf(text) ?: return false
+        driveLink = DriveLink(folderId)
+        driveLinkRepository.save(driveLink)
+        syncError = null
+        if (folderId.isNotEmpty()) syncLedger(askForAccess = true)
+        return true
+    }
+
+    /**
+     * Brings the newest carteira.db from the Drive folder, if it differs from the copy on this phone. Any failure keeps
+     * the copy. [askForAccess] opens Google's consent screen when needed; otherwise that only shows as an error.
+     */
+    fun syncLedger(askForAccess: Boolean = false) {
+        val folderId = driveLink.folderId
+        if (folderId.isEmpty() || syncingLedger) return
+        syncingLedger = true
+        if (askForAccess) syncError = null
+        viewModelScope.launch {
+            try {
+                val authorization = withContext(Dispatchers.IO) { driveAuthorization.authorize() }
+                if (authorization.hasResolution()) {
+                    if (askForAccess) driveConsent = authorization.pendingIntent
+                    else if (syncError == null) syncError = tr("Tap Sync now to give the app read access to Google Drive.")
+                    return@launch
+                }
+                val updated = withContext(Dispatchers.IO) {
+                    try {
+                        downloadLedger(folderId, authorization.accessToken!!)
+                    } catch (exception: DriveTokenRejected) {
+                        // Play services may hand out a cached token that is no longer valid: ask for a new one once.
+                        driveAuthorization.forget(authorization.accessToken!!)
+                        downloadLedger(folderId, checkNotNull(driveAuthorization.authorize().accessToken) { tr("Access to Google Drive was not granted.") })
+                    }
+                }
+                // The folder may have been changed meanwhile.
+                if (driveLink.folderId != folderId) return@launch
+                updated?.let {
+                    ledger = it
+                    factorComparison = null
+                }
+                driveLink = driveLink.copy(syncedAt = LocalDateTime.now().withNano(0).toString())
+                driveLinkRepository.save(driveLink)
+                syncError = null
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                // Only the kind of failure: messages may hold file ids.
+                Log.w(TAG, "Could not sync carteira.db: ${exception.javaClass.simpleName}")
+                syncError = when (exception) {
+                    is IOException -> tr("No connection to Google Drive.")
+                    is DriveTokenRejected -> tr("Access to Google Drive was not granted.")
+                    else -> exception.message ?: exception.javaClass.simpleName
+                }
+            } finally {
+                syncingLedger = false
+            }
+        }
+    }
+
+    /** The newer ledger, or null when the copy on this phone is already the newest. */
+    private fun downloadLedger(folderId: String, token: String): Ledger? {
+        val latest = checkNotNull(googleDrive.latestLedger(folderId, token)) { tr("There is no carteira.db in this Drive folder.") }
+        if (ledgerRepository.has(latest)) return null
+        return googleDrive.download(latest, token) { ledgerRepository.import(it, latest) }
+    }
+
+    fun driveConsentOpened() {
+        driveConsent = null
+    }
+
+    fun driveConsentAnswered(answer: Intent?) {
+        runCatching { driveAuthorization.checkConsent(answer) }
+            .onSuccess { syncLedger() }
+            .onFailure { syncError = it.message }
     }
 
     /** A failure keeps the orders shown before it. */

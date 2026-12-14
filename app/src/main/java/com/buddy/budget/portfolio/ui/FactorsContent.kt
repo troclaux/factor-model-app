@@ -340,7 +340,7 @@ private fun TrackRecordCard(viewModel: PortfolioViewModel) {
         )
         val since = viewModel.trackRecordSince
         if (viewModel.ledger == null || since == null) {
-            Text(tr("Your orders come from carteira.db: import it in Portfolio → Average price."), style = MaterialTheme.typography.bodyMedium)
+            Text(tr("Your orders come from carteira.db: sync or import it in Portfolio → Average price."), style = MaterialTheme.typography.bodyMedium)
         } else {
             DateField(tr("Purchases since"), since.toString(), viewModel::setTrackRecordSince)
             Button(onClick = viewModel::comparePurchases, enabled = !viewModel.comparingFactors, modifier = Modifier.fillMaxWidth()) {

@@ -28,6 +28,7 @@ Port of the `budget.py` CLI. Three tabs: Plan, Report and History.
 
 - Overview tab: the total value of "My portfolio", a ring chart, and each stock's percentage and value at Yahoo Finance's latest price (assumed to be in R$), with a button to refresh the prices. Tap a slice or a stock to highlight its slice and see its name, percentage and value in the middle of the ring
 - Average price tab: import `carteira.db`, a SQLite database generated outside the app, to see each stock's average price, quantity and cost, and when the data was updated. Tap a stock for a chart of every price paid until today against the average price, with splits and bonus shares marked, and the list of its orders, each marked as proven by a brokerage note or not. The prices are the ones paid, not adjusted for splits
+- Sync with Google Drive: paste the link of the folder that holds `carteira.db` and the app brings the newest one every time it opens, or when you tap Sync now. A download replaces the copy on the phone only if its size and SHA-256 match Drive's, it passes SQLite's integrity check and its schema is version 2 or later; otherwise, and offline, the earlier copy stays and the screen says why. The folder's id stays on the phone, outside every backup, and no token is stored. It needs a one-time [setup](#google-drive-sync-setup). Importing a file by hand also works
 - The app only reads that database and calculates none of its numbers. It keeps a private copy outside Android's cloud backup and Buddy's own backups; importing again replaces it. Never commit a real one: the tests build theirs with invented numbers
 - Editable ticker list (B3 tickers need `.SA`) and market benchmark (default `^BVSP`)
 - Risk-free rate, daily, weekly or monthly returns, short selling on/off
@@ -118,6 +119,17 @@ The script picks a JDK 17/21 (`JAVA_HOME`, or mise's Temurin 21) and defaults `A
 # Connect your Android device via USB (with USB debugging enabled) or start an emulator
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
+
+## Google Drive sync setup
+
+The app asks Google for read-only access to Drive (`drive.readonly`) and is recognized by its package name and signature, so no client ID or secret goes in the code. For your own use:
+
+1. Open Google Cloud's [Personal mode page](https://console.cloud.google.com/auth/overview/personal) with the Google account that owns the folder: only the account that creates the project can authorize the app. Personal mode needs no verification and its access does not expire after 7 days
+2. Choose Android as the application type, with package name `com.buddy.budget` and the SHA-1 of the key that signs your build. For debug builds: `keytool -list -v -keystore ~/.android/debug.keystore -storepass android`
+3. Enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) in that project
+4. In the app, Portfolio → Average price → Sync with Google Drive, paste the folder's link and accept Google's request
+
+A build signed with another key, e.g. from another computer, needs its SHA-1 added as another Android client.
 
 ## Customizing expenses
 

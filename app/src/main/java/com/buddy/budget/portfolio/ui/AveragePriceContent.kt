@@ -2,6 +2,7 @@ package com.buddy.budget.portfolio.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,16 +16,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,26 +39,100 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.buddy.budget.i18n.tr
 import com.buddy.budget.portfolio.PortfolioViewModel
+import com.buddy.budget.portfolio.data.DriveLink
 import com.buddy.budget.portfolio.model.Ledger
 import com.buddy.budget.portfolio.model.Movement
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 private val dayFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+private val minuteFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
 /** The average price of every stock in the imported carteira.db; tapping one shows what was paid for it over time. */
 @Composable
 fun AveragePriceContent(viewModel: PortfolioViewModel, modifier: Modifier) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importLedger) }
     // Drive and file managers disagree on the type of a .db file, so every file is offered and checked on import.
-    AveragePriceList(viewModel.ledger, viewModel.importingLedger, LocalDate.now(), { picker.launch(arrayOf("*/*")) }, modifier)
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { viewModel.driveConsentAnswered(it.data) }
+    LaunchedEffect(viewModel.driveConsent) {
+        viewModel.driveConsent?.let {
+            viewModel.driveConsentOpened()
+            consent.launch(IntentSenderRequest.Builder(it.intentSender).build())
+        }
+    }
+    AveragePriceList(viewModel.ledger, LocalDate.now(), modifier) {
+        DriveSync(viewModel.driveLink, viewModel.syncingLedger, viewModel.syncError, { viewModel.syncLedger(askForAccess = true) }, viewModel::setDriveFolder)
+        TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !viewModel.importingLedger, modifier = Modifier.fillMaxWidth()) {
+            Text(tr(if (viewModel.importingLedger) "Importing…" else "Import carteira.db from a file"))
+        }
+    }
+}
+
+/** When carteira.db was last synced from Drive, and what went wrong since; or the way to set it up. */
+@Composable
+internal fun DriveSync(link: DriveLink, syncing: Boolean, error: String?, onSync: () -> Unit, onFolder: (String) -> Boolean) {
+    var editing by remember { mutableStateOf(false) }
+    val connected = link.folderId.isNotEmpty()
+    if (connected) {
+        Text(
+            if (link.syncedAt.isEmpty()) tr("Not synced with Google Drive yet")
+            else tr("Last synced with Google Drive on %s").format(LocalDateTime.parse(link.syncedAt).format(minuteFormat)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        error?.let {
+            Text(tr("The last sync failed: %s").format(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        Button(onClick = onSync, enabled = !syncing, modifier = Modifier.fillMaxWidth()) { Text(tr(if (syncing) "Syncing…" else "Sync now")) }
+    }
+    OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) {
+        Text(tr(if (connected) "Change Drive folder" else "Sync with Google Drive"))
+    }
+    if (editing) FolderDialog(connected, onFolder) { editing = false }
 }
 
 @Composable
-internal fun AveragePriceList(ledger: Ledger?, importing: Boolean, today: LocalDate, onImport: () -> Unit, modifier: Modifier = Modifier) {
+private fun FolderDialog(connected: Boolean, onFolder: (String) -> Boolean, onClose: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(tr("Drive folder")) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    invalid = false
+                },
+                label = { Text(tr("Link of the folder with carteira.db")) },
+                supportingText = { Text(tr(if (invalid) "This is not the link of a Drive folder." else "Stays only on this phone, outside the backups. The app can read your Drive, never change it.")) },
+                isError = invalid,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { if (onFolder(text)) onClose() else invalid = true }, enabled = text.isNotBlank()) { Text(tr("Save")) } },
+        dismissButton = {
+            Row {
+                if (connected) {
+                    TextButton(onClick = {
+                        onFolder("")
+                        onClose()
+                    }) { Text(tr("Stop syncing")) }
+                }
+                TextButton(onClick = onClose) { Text(tr("Cancel")) }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun AveragePriceList(ledger: Ledger?, today: LocalDate, modifier: Modifier = Modifier, source: @Composable () -> Unit) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val position = ledger?.positions?.find { it.ticker == selected }
     BackHandler(enabled = position != null) { selected = null }
@@ -86,18 +167,11 @@ internal fun AveragePriceList(ledger: Ledger?, importing: Boolean, today: LocalD
             item {
                 SectionCard(tr("Average price")) {
                     if (ledger == null || ledger.movements.isEmpty()) {
-                        Text(tr("Import carteira.db to see your average prices and what you paid over time."))
+                        Text(tr("Sync or import carteira.db to see your average prices and what you paid over time."))
                     } else {
                         UpdatedOn(ledger)
                     }
-                    OutlinedButton(onClick = onImport, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
-                        Text(tr(if (importing) "Importing…" else "Import carteira.db"))
-                    }
-                    Text(
-                        tr("Pick the file from Google Drive or this phone. The app only reads it: the original never changes."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    source()
                 }
             }
             items(ledger?.positions.orEmpty(), key = { it.ticker }) { stock -> StockCard(stock) { selected = stock.ticker } }
