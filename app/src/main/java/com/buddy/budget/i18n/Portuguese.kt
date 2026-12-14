@@ -637,4 +637,14 @@ internal val portuguese: Map<String, String> = mapOf(
     "Median" to "Mediana",
     "Copy all explanations" to "Copiar todas as explicações",
     "Copy explanation of %s" to "Copiar explicação de %s",
+    // Average price
+    "Purchase" to "Compra",
+    "Sale" to "Venda",
+    "Bonus shares" to "Bonificação",
+    "Split" to "Desdobro",
+    "Reverse split" to "Grupamento",
+    "Fraction removed" to "Saída de fração",
+    "Could not save the imported file." to "Não foi possível salvar o arquivo importado.",
+    "This database is version %s; the app expects %d. Generate or download an up-to-date carteira.db." to "Este banco é da versão %s; o app espera a %d. Gere ou baixe um carteira.db atualizado.",
+    "This file is not a valid carteira.db." to "Este arquivo não é um carteira.db válido.",
 )

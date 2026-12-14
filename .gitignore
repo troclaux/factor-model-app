@@ -42,3 +42,15 @@ app/src/debug/assets/budget_config.json
 .DS_Store
 Thumbs.db
 /holdings.py
+
+# Real portfolio data (carteira.db and its exports)
+*.db
+*.db-wal
+*.db-shm
+carteira*.csv
+ordens*.csv
+proventos*.csv
+posicao*.csv
+historico*.csv
+empresas*.csv
+apuracao*.csv
