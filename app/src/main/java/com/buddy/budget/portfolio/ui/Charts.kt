@@ -1,6 +1,9 @@
 package com.buddy.budget.portfolio.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +24,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import com.buddy.budget.i18n.tr
 import com.buddy.budget.portfolio.model.AnalysisResult
 import com.buddy.budget.portfolio.model.Movement
@@ -161,25 +167,62 @@ fun DrawScope.drawMeanVariance(result: AnalysisResult, measurer: TextMeasurer, p
 /**
  * The price of each purchase (dots) and the average price (stepped line) of one stock, from its first movement to
  * [today]. Splits and bonus shares are marked, because they lower the average without any purchase.
+ *
+ * Pressing a dot selects the day of that purchase, and pressing away from them selects none. Sliding sideways goes
+ * through the purchases one by one, for dots too close together to press.
  */
 @Composable
-fun AveragePriceChart(movements: List<Movement>, today: LocalDate, modifier: Modifier = Modifier) {
+fun AveragePriceChart(movements: List<Movement>, today: LocalDate, selectedDay: LocalDate?, onSelect: (LocalDate?) -> Unit, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     val palette = themeChartPalette()
-    Canvas(modifier = modifier.fillMaxWidth().height(240.dp)) { drawAveragePrice(movements, today, measurer, palette) }
+    val gestures = Modifier
+        .pointerInput(movements, today) {
+            val scale = AveragePriceScale(movements, today, size.toSize(), this)
+            detectTapGestures { onSelect(scale.purchaseAt(it, 24.dp.toPx())?.date) }
+        }
+        .pointerInput(movements, today) {
+            val scale = AveragePriceScale(movements, today, size.toSize(), this)
+            detectHorizontalDragGestures { change, _ -> onSelect(scale.purchaseNearest(change.position.x)?.date) }
+        }
+        .pointerInput(movements, today) {
+            val scale = AveragePriceScale(movements, today, size.toSize(), this)
+            detectDragGesturesAfterLongPress(onDragStart = { onSelect(scale.purchaseAt(it, 24.dp.toPx())?.date) }) { change, _ ->
+                onSelect(scale.purchaseNearest(change.position.x)?.date)
+            }
+        }
+    Canvas(modifier = modifier.fillMaxWidth().height(240.dp).then(gestures)) { drawAveragePrice(movements, today, selectedDay, measurer, palette) }
 }
 
-private fun DrawScope.drawAveragePrice(movements: List<Movement>, today: LocalDate, measurer: TextMeasurer, palette: ChartPalette) {
-    val labelStyle = TextStyle(fontSize = 10.sp, color = palette.label)
-    val purchases = movements.filter { it.type == MovementType.BUY }
-    val highest = (purchases.mapNotNull { it.price } + movements.mapNotNull { it.averageAfter }).maxOrNull() ?: return
-    val yMax = highest * 1.1
+/** Where dates and prices fall on an average price chart of [size] px. */
+private class AveragePriceScale(movements: List<Movement>, today: LocalDate, size: Size, density: Density) {
+    val purchases = movements.filter { it.type == MovementType.BUY && it.price != null }
+    val yMax = ((purchases.mapNotNull { it.price } + movements.mapNotNull { it.averageAfter }).maxOrNull() ?: 0.0) * 1.1
     val firstDay = movements.minOf { it.date }
-    val days = max(1L, ChronoUnit.DAYS.between(firstDay, today))
+    private val days = max(1L, ChronoUnit.DAYS.between(firstDay, today))
+
     // The top is left free for the names of the splits and bonuses.
-    val plot = Rect(48.dp.toPx(), 18.dp.toPx(), size.width - 8.dp.toPx(), size.height - 24.dp.toPx())
+    val plot = with(density) { Rect(48.dp.toPx(), 18.dp.toPx(), size.width - 8.dp.toPx(), size.height - 24.dp.toPx()) }
+
     fun x(date: LocalDate) = plot.left + ChronoUnit.DAYS.between(firstDay, date).toFloat() / days * plot.width
     fun y(price: Double) = plot.bottom - (price / yMax * plot.height).toFloat()
+    fun dot(purchase: Movement) = Offset(x(purchase.date), y(purchase.price!!))
+
+    /** The purchase whose dot is closest to [touch], if it is within [reach] px. */
+    fun purchaseAt(touch: Offset, reach: Float) =
+        purchases.minByOrNull { (dot(it) - touch).getDistance() }?.takeIf { (dot(it) - touch).getDistance() <= reach }
+
+    fun purchaseNearest(touchX: Float) = purchases.minByOrNull { abs(x(it.date) - touchX) }
+}
+
+private fun DrawScope.drawAveragePrice(movements: List<Movement>, today: LocalDate, selectedDay: LocalDate?, measurer: TextMeasurer, palette: ChartPalette) {
+    val labelStyle = TextStyle(fontSize = 10.sp, color = palette.label)
+    val scale = AveragePriceScale(movements, today, size, this)
+    val plot = scale.plot
+    val yMax = scale.yMax
+    val firstDay = scale.firstDay
+    if (yMax == 0.0) return
+    fun x(date: LocalDate) = scale.x(date)
+    fun y(price: Double) = scale.y(price)
 
     for (step in 0..4) {
         val price = yMax * step / 4
@@ -224,7 +267,13 @@ private fun DrawScope.drawAveragePrice(movements: List<Movement>, today: LocalDa
     }
     average?.let { line.lineTo(x(today), y(it)) }
     drawPath(line, palette.frontier, style = Stroke(2.5.dp.toPx()))
-    purchases.forEach { purchase -> purchase.price?.let { drawCircle(HypotheticalColor, 4.5.dp.toPx(), Offset(x(purchase.date), y(it))) } }
+    selectedDay?.let { drawLine(palette.label, Offset(x(it), plot.top), Offset(x(it), plot.bottom), 1.dp.toPx()) }
+    scale.purchases.forEach { drawCircle(HypotheticalColor, 4.5.dp.toPx(), scale.dot(it)) }
+    // Drawn last, so dots next to it don't cover it.
+    scale.purchases.filter { it.date == selectedDay }.forEach {
+        drawCircle(HypotheticalColor, 7.dp.toPx(), scale.dot(it))
+        drawCircle(palette.text, 7.dp.toPx(), scale.dot(it), style = Stroke(2.dp.toPx()))
+    }
 }
 
 private fun DrawScope.drawSquare(color: Color, center: Offset, half: Float) =

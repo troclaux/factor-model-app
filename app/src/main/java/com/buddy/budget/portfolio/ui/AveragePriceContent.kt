@@ -36,12 +36,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.buddy.budget.i18n.tr
 import com.buddy.budget.portfolio.PortfolioViewModel
 import com.buddy.budget.portfolio.data.DriveLink
 import com.buddy.budget.portfolio.model.Ledger
 import com.buddy.budget.portfolio.model.Movement
+import com.buddy.budget.portfolio.model.MovementType
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -147,7 +149,7 @@ internal fun AveragePriceList(ledger: Ledger?, today: LocalDate, modifier: Modif
             item { UpdatedOn(ledger) }
             item {
                 SectionCard(tr("Prices paid until today")) {
-                    AveragePriceChart(movements, today)
+                    PurchasesChart(movements, today)
                     Text(
                         tr("Dots: the price of each purchase. Line: your average price. Dashed lines: splits and bonus shares, which lower the average because the same cost is shared by more shares. Sales lower the quantity and the cost but not the average, which only starts over after you sell everything."),
                         style = MaterialTheme.typography.bodySmall,
@@ -178,6 +180,26 @@ internal fun AveragePriceList(ledger: Ledger?, today: LocalDate, modifier: Modif
         }
     }
 }
+
+/** The chart under a readout of the purchases selected on it: there no finger covers it, and it covers no dots. */
+@Composable
+private fun PurchasesChart(movements: List<Movement>, today: LocalDate) {
+    var selectedDay by remember(movements) { mutableStateOf<LocalDate?>(null) }
+    val byDay = movements.filter { it.type == MovementType.BUY }.groupBy { it.date }
+    val selected = selectedDay?.let { byDay[it] }
+    Text(
+        if (selected == null) tr("Press a dot, or slide across the chart, to see the price and quantity of a purchase.")
+        else (listOf(selected.first().date.format(dayFormat)) + selected.map(::purchaseLine)).joinToString("\n"),
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (selected == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        // Room for the day with the most purchases, so the chart doesn't move under the finger.
+        minLines = 1 + maxOf(1, byDay.values.maxOfOrNull { it.size } ?: 0),
+    )
+    AveragePriceChart(movements, today, selectedDay, { selectedDay = it }, Modifier.testTag("averagePriceChart"))
+}
+
+private fun purchaseLine(purchase: Movement) =
+    listOfNotNull(purchase.price?.let { tr("R$ %s per share").format(money(it)) }, tr("quantity %s").format(quantity(purchase.quantity))).joinToString(" · ")
 
 @Composable
 private fun UpdatedOn(ledger: Ledger) {

@@ -2,19 +2,24 @@ package com.buddy.budget.portfolio.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Surface
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.buddy.budget.i18n.AppLanguage
 import com.buddy.budget.i18n.Language
 import com.buddy.budget.portfolio.data.DriveLink
 import com.buddy.budget.portfolio.data.LedgerFixture
 import com.buddy.budget.portfolio.data.LedgerRepository
 import com.buddy.budget.portfolio.model.Ledger
+import com.buddy.budget.portfolio.model.Movement
+import com.buddy.budget.portfolio.model.MovementType
 import com.buddy.budget.ui.theme.BuddyTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,6 +97,47 @@ class AveragePriceContentTest {
 
         compose.onNodeWithContentDescription("Voltar").performClick()
         compose.onNodeWithText("EFGH4").assertIsDisplayed()
+    }
+
+    @Test
+    fun pressingADotShowsItsPurchase() {
+        show(fixture())
+        compose.onNodeWithText("ABCD3").performClick()
+        val hint = "Toque em um ponto, ou deslize o dedo pelo gráfico, para ver o preço e a quantidade de uma compra."
+        val first = "03/02/2025\nR$ 20,00 por ação · quantidade 10"
+        val second = "12/08/2025\nR$ 30,00 por ação · quantidade 10"
+        compose.onNodeWithText(hint).assertIsDisplayed()
+        val chart = compose.onNodeWithTag("averagePriceChart")
+        // The first purchase is at the left edge of the plot, at 20 of a scale that goes up to 33.
+        fun firstDot(height: Int, density: Float) = Offset(48 * density, height - 24 * density - 20f / 33f * (height - 42 * density))
+
+        chart.performTouchInput { down(firstDot(height, density) + Offset(5f, 5f)); up() }
+        compose.onNodeWithText(first).assertIsDisplayed()
+        shoot("purchase")
+
+        // Far from every dot.
+        chart.performTouchInput { down(Offset(width * 0.9f, height * 0.5f)); up() }
+        compose.onNodeWithText(hint).assertIsDisplayed()
+
+        // Holding shows it before the finger is lifted.
+        chart.performTouchInput { down(firstDot(height, density)); advanceEventTime(1000); move() }
+        compose.onNodeWithText(first).assertIsDisplayed()
+        chart.performTouchInput { up() }
+        compose.onNodeWithText(first).assertIsDisplayed()
+
+        chart.performTouchInput { down(Offset(width * 0.2f, height * 0.5f)); moveTo(Offset(width * 0.6f, height * 0.5f)); moveTo(Offset(width * 0.7f, height * 0.5f)); up() }
+        compose.onNodeWithText(second).assertIsDisplayed()
+    }
+
+    @Test
+    fun purchasesOfTheSameDayAreShownTogether() {
+        val day = LocalDate.of(2026, 1, 5)
+        fun purchase(quantity: Double, price: Double) =
+            Movement("ABCD3", null, day, MovementType.BUY, quantity, price, quantity * price, quantity * price, quantity, quantity * price, price, null, false, null, null)
+        show(Ledger(listOf(purchase(100.0, 20.0), purchase(7.0, 20.1)), day, day))
+        compose.onNodeWithText("ABCD3").performClick()
+        compose.onNodeWithTag("averagePriceChart").performTouchInput { down(Offset(width * 0.3f, height * 0.5f)); moveTo(Offset(width * 0.5f, height * 0.5f)); moveTo(Offset(width * 0.6f, height * 0.5f)); up() }
+        compose.onNodeWithText("05/01/2026\nR$ 20,00 por ação · quantidade 100\nR$ 20,10 por ação · quantidade 7").assertIsDisplayed()
     }
 
     @Test
