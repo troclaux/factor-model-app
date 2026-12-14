@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.security.MessageDigest
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
@@ -113,6 +114,36 @@ class LedgerRepositoryTest {
 
         assertEquals(3, repository.load()!!.positions.size)
         assertFalse(File(copy.path + ".new").exists())
+    }
+
+    private fun driveFileOf(file: File) = DriveFile(
+        "id", file.length(), MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) },
+    )
+
+    @Test
+    fun keepsTheEarlierCopyUnlessTheDownloadIsExact() {
+        val latest = driveFileOf(original)
+        assertFalse(repository.has(latest))
+        repository.import(original.inputStream(), latest)
+        assertTrue(repository.has(latest))
+
+        val newer = LedgerFixture.create(File(folder.root, "newer.db"), fill = false)
+        val expected = driveFileOf(newer)
+        assertFalse(repository.has(expected))
+        val truncated = newer.readBytes().copyOf(newer.length().toInt() - 1)
+        val altered = newer.readBytes().also { it[it.size - 1] = 1 }
+        listOf(truncated, altered).forEach { bytes ->
+            assertThrows(IllegalStateException::class.java) { repository.import(bytes.inputStream(), expected) }
+        }
+        assertTrue(repository.has(latest))
+    }
+
+    @Test
+    fun rejectsADamagedDatabase() {
+        // The right file as far as its checksum goes, but with pages overwritten before it was uploaded.
+        val damaged = File(folder.root, "damaged.db").apply { writeBytes(original.readBytes().also { it.fill(0x5A, 8192, it.size) }) }
+        assertThrows(IllegalStateException::class.java) { repository.import(damaged.inputStream(), driveFileOf(damaged)) }
+        assertNull(repository.load())
     }
 
     @Test

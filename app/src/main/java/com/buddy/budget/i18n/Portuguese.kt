@@ -657,4 +657,7 @@ internal val portuguese: Map<String, String> = mapOf(
     "Could not save the imported file." to "Não foi possível salvar o arquivo importado.",
     "This database is version %s; the app needs %d or later. Generate or download an up-to-date carteira.db." to "Este banco é da versão %s; o app precisa da %d ou mais nova. Gere ou baixe um carteira.db atualizado.",
     "This file is not a valid carteira.db." to "Este arquivo não é um carteira.db válido.",
+    // Google Drive sync
+    "The download from Google Drive was incomplete or corrupted." to "O download do Google Drive veio incompleto ou corrompido.",
+    "unexpected response" to "resposta inesperada",
 )

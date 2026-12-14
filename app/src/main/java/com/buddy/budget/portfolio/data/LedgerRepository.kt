@@ -9,6 +9,7 @@ import com.buddy.budget.portfolio.model.Movement
 import com.buddy.budget.portfolio.model.MovementType
 import java.io.File
 import java.io.InputStream
+import java.security.MessageDigest
 import java.time.LocalDate
 
 /**
@@ -18,13 +19,28 @@ import java.time.LocalDate
 class LedgerRepository(private val file: File) {
 
     /** The imported ledger, or null when nothing was imported yet. */
+    @Synchronized
     fun load(): Ledger? = if (file.exists()) read(file) else null
 
     /** Replaces the copy with [source], unless it can't be read: then the earlier copy stays and this throws. */
-    fun import(source: InputStream): Ledger {
+    @Synchronized
+    fun import(source: InputStream): Ledger = replace(source) {}
+
+    /** Whether the copy is exactly [latest], so there is nothing to download. */
+    @Synchronized
+    fun has(latest: DriveFile): Boolean = file.exists() && matches(file, latest)
+
+    /** Like [import], and also refuses a download that is not exactly the [expected] file. */
+    @Synchronized
+    fun import(source: InputStream, expected: DriveFile): Ledger = replace(source) { candidate ->
+        check(matches(candidate, expected)) { tr("The download from Google Drive was incomplete or corrupted.") }
+    }
+
+    private fun replace(source: InputStream, verify: (File) -> Unit): Ledger {
         val candidate = File(file.path + ".new")
         try {
             candidate.outputStream().use { source.copyTo(it) }
+            verify(candidate)
             val ledger = read(candidate)
             check(candidate.renameTo(file)) { tr("Could not save the imported file.") }
             return ledger
@@ -41,9 +57,16 @@ class LedgerRepository(private val file: File) {
         internal fun open(file: File): SQLiteDatabase =
             SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY) { }
 
+        private fun matches(file: File, expected: DriveFile): Boolean {
+            if (file.length() != expected.size) return false
+            val digest = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+            return digest.joinToString("") { "%02x".format(it) } == expected.sha256
+        }
+
         private fun read(file: File): Ledger {
             try {
                 open(file).use { database ->
+                    check(database.first("PRAGMA integrity_check") { it.getString(0) } == "ok") { tr("This file is not a valid carteira.db.") }
                     val version = database.first("SELECT max(version) FROM schema_version") { it.getInt(0) }
                     check(version != null && version >= OLDEST_SCHEMA) {
                         tr("This database is version %s; the app needs %d or later. Generate or download an up-to-date carteira.db.").format(version ?: "?", OLDEST_SCHEMA)
