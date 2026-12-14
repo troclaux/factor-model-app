@@ -634,7 +634,7 @@ internal val portuguese: Map<String, String> = mapOf(
     "Sync or import carteira.db to see your average prices and what you paid over time." to "Sincronize ou importe o carteira.db para ver seus preços médios e quanto você pagou ao longo do tempo.",
     "Data updated on %s · last order on %s" to "Dados atualizados em %s · última ordem em %s",
     "Prices paid until today" to "Preços pagos até hoje",
-    "Dots: the price of each purchase. Line: your average price. Dashed lines: splits and bonus shares, which lower the average because the same cost is shared by more shares." to "Pontos: o preço de cada compra. Linha: seu preço médio. Linhas tracejadas: desdobros e bonificações, que baixam o preço médio porque o custo se divide por mais ações.",
+    "Dots: the price of each purchase. Line: your average price. Dashed lines: splits and bonus shares, which lower the average because the same cost is shared by more shares. Sales lower the quantity and the cost but not the average, which only starts over after you sell everything." to "Pontos: o preço de cada compra. Linha: seu preço médio. Linhas tracejadas: desdobros e bonificações, que baixam o preço médio porque o custo se divide por mais ações. Vendas reduzem a quantidade e o custo, mas não o preço médio, que só recomeça depois que você vende tudo.",
     "today" to "hoje",
     "Back" to "Voltar",
     "%s shares · cost R$ %s" to "%s ações · custo R$ %s",

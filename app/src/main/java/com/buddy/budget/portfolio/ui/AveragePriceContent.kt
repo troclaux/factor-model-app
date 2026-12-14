@@ -149,7 +149,7 @@ internal fun AveragePriceList(ledger: Ledger?, today: LocalDate, modifier: Modif
                 SectionCard(tr("Prices paid until today")) {
                     AveragePriceChart(movements, today)
                     Text(
-                        tr("Dots: the price of each purchase. Line: your average price. Dashed lines: splits and bonus shares, which lower the average because the same cost is shared by more shares."),
+                        tr("Dots: the price of each purchase. Line: your average price. Dashed lines: splits and bonus shares, which lower the average because the same cost is shared by more shares. Sales lower the quantity and the cost but not the average, which only starts over after you sell everything."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
