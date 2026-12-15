@@ -231,7 +231,7 @@ private fun HoldingsPie(values: List<HoldingValue>, colors: Map<String, Color>, 
             }
         }
         val holding = values.firstOrNull { it.ticker == highlighted }
-        Column(Modifier.width(140.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(140.dp), verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (holding == null) {
                 Text(
                     tr("Tap a slice or a stock below"),
@@ -243,6 +243,7 @@ private fun HoldingsPie(values: List<HoldingValue>, colors: Map<String, Color>, 
                 Text(shortTicker(holding.ticker), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 Text(holding.weight.percent(1), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
                 Text("R$ ${money(holding.value)}", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                Text(tr("%s shares").format(holding.shares.shareCount()), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             }
         }
     }

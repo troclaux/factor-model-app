@@ -640,6 +640,7 @@ internal val portuguese: Map<String, String> = mapOf(
     "today" to "hoje",
     "Back" to "Voltar",
     "%s shares · cost R$ %s" to "%s ações · custo R$ %s",
+    "%s shares" to "%s ações",
     "Nothing held now" to "Sem posição hoje",
     "quantity %s" to "quantidade %s",
     "total R$ %s" to "total R$ %s",
