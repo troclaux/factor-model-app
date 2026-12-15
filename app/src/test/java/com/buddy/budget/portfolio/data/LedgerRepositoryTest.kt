@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.security.MessageDigest
 import java.time.LocalDate
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -42,69 +43,129 @@ class LedgerRepositoryTest {
     fun nothingImportedYet() = assertNull(repository.load())
 
     @Test
-    fun positionsMatchTheDatabasesOwnView() {
-        val held = repository.import(original.inputStream()).positions.filter { it.sharesAfter > 0 }
-        LedgerRepository.open(original).use { database ->
-            database.rawQuery("SELECT ticker, quantidade, custo_total, preco_medio FROM v_preco_medio_atual", null).use { cursor ->
-                assertEquals(cursor.count, held.size)
-                held.forEach { position ->
-                    cursor.moveToNext()
-                    assertEquals(cursor.getString(0), position.ticker)
-                    assertEquals(cursor.getDouble(1), position.sharesAfter, 1e-6)
-                    assertEquals(cursor.getDouble(2), position.costAfter, 0.005)
-                    assertEquals(cursor.getDouble(3), position.averageAfter!!, 0.00005)
-                }
-            }
-        }
-    }
-
-    @Test
-    fun readsTheWorkedExample() {
+    fun readsEachStepOfTheWorkedExample() {
         val ledger = repository.import(original.inputStream())
         val movements = ledger.movements.filter { it.ticker == "ABCD3" }
         assertEquals(
             listOf(MovementType.BUY, MovementType.BUY, MovementType.BONUS, MovementType.SPLIT, MovementType.FRACTION_OUT, MovementType.SELL),
             movements.map { it.type },
         )
-        assertEquals(listOf("20.0000", "25.0000", "23.6364", "4.7273", "4.7273", "4.7273"), movements.map { "%.4f".format(java.util.Locale.US, it.averageAfter) })
-        assertEquals(LocalDate.of(2025, 2, 3), movements[0].date) // Traded on the 3rd, settled on the 5th.
+        assertEquals(listOf(10.0, 20.0, 22.0, 110.0, 109.6, 59.6), movements.map { it.sharesAfter })
+        assertEquals(listOf("200.00", "500.00", "520.00", "520.00", "518.11", "281.75"), movements.map { "%.2f".format(Locale.US, it.costAfter) })
+        assertEquals(listOf("20.0000", "25.0000", "23.6364", "4.7273", "4.7273", "4.7273"), movements.map { "%.4f".format(Locale.US, it.averageAfter) })
+        assertEquals(1.89, movements[4].costRemoved!!, 0.005)
+        assertEquals(236.36, movements[5].costRemoved!!, 0.005)
+        assertEquals(63.64, movements[5].result!!, 0.005)
+        assertEquals(LocalDate.of(2025, 2, 3), movements[0].date)
         assertEquals(20.0, movements[0].price!!, 0.0)
-        assertEquals(listOf(true, false, null, null, null, false), movements.map { it.proven })
+        assertEquals(listOf(false, false, null, null, null, false), movements.map { it.proven })
         assertEquals("1:5", movements[3].factor)
         assertEquals(10.0, movements[2].bonusCost!!, 0.0)
-        assertEquals(63.64, movements[5].result!!, 0.005)
-        assertEquals(LocalDate.of(2026, 12, 12), ledger.updatedOn) // The last update, not when the movements were calculated.
+        assertEquals("Aviso aos acionistas 1", movements[2].document)
+        assertEquals(LocalDate.of(2026, 12, 12), ledger.updatedOn) // The last update.
         assertEquals(LocalDate.of(2026, 12, 5), ledger.lastOrderOn)
+        assertEquals(6, ledger.version)
     }
 
     @Test
-    fun soldStocksComeLastAndMissingNamesAreNull() {
+    fun movementsComeInTheOrderTheyHappened() {
+        val movements = repository.import(original.inputStream()).movements
+        assertEquals(movements.map { it.date }.sorted(), movements.map { it.date })
+        // On the same day the order comes before the bonus shares.
+        val efgh = movements.filter { it.ticker == "EFGH3" }
+        assertEquals(listOf(100.0, 60.0, 100.0, 110.0, 0.0, 10.0), efgh.map { it.sharesAfter })
+        assertNull(efgh[4].averageAfter)
+    }
+
+    @Test
+    fun readsTheFeesCostAndNoteOfEachOrder() {
+        val movements = repository.import(original.inputStream()).movements.filter { it.ticker == "MNOP3" }
+        assertEquals(listOf(0.84, 0.56, 0.0), movements.map { it.fees })
+        assertEquals(listOf(600.84, 399.44, 100.0), movements.map { it.cost })
+        assertEquals(listOf(true, true, false), movements.map { it.proven })
+        assertEquals("https://example.com/note-1", movements[0].noteLink)
+        assertNull(movements[2].noteLink)
+    }
+
+    @Test
+    fun readsPositionsFromTheViewAndSoldStocksLast() {
         val positions = repository.import(original.inputStream()).positions
-        assertEquals(listOf("ABCD3", "EFGH4", "IJKL3"), positions.map { it.ticker })
-        assertNull(positions[1].company)
-        assertNull(positions[2].averageAfter)
+        assertEquals(listOf("ABCD3", "EFGH3", "MNOP3", "IJKL3"), positions.map { it.ticker })
+        assertEquals(59.6, positions[0].shares, 1e-6)
+        assertEquals(4.7273, positions[0].average!!, 0.00005)
+        assertEquals(listOf(3 to 0, 5 to 0, 3 to 2, 2 to 0), positions.map { it.orders to it.proven })
+        assertNull(positions[2].company)
+        assertEquals(0.0, positions[3].shares, 0.0)
+        assertNull(positions[3].average)
     }
 
     @Test
-    fun readsVersion2AndLaterOnes() {
-        val second = repository.import(LedgerFixture.create(File(folder.root, "v2.db"), version = 2).inputStream())
-        assertEquals(LocalDate.of(2026, 12, 10), second.updatedOn)
-        assertEquals(3, repository.import(LedgerFixture.create(File(folder.root, "v4.db"), version = 4).inputStream()).positions.size)
+    fun readsTheTaxFigures() {
+        val ledger = repository.import(original.inputStream())
+        val auction = ledger.auctions.single()
+        assertEquals(LocalDate.of(2026, 2, 20), auction.date)
+        assertEquals(0.61, auction.result!!, 0.005)
+
+        assertEquals(listOf(2025, 2026, 2026, 2026), ledger.yearPositions.map { it.year })
+        assertFalse(ledger.yearPositions[0].partial)
+        assertTrue(ledger.yearPositions.drop(1).all { it.partial && it.until == LocalDate.of(2026, 12, 5) })
+
+        val year = ledger.dividendYears.single { it.year == 2026 }
+        assertEquals(3.25, year.dividends!!, 0.0)
+        assertEquals(8.5, year.jcpNet!!, 0.0)
+        assertNull(year.jcpGross)
+        assertNull(year.jcpWithheld)
+        assertNull(year.income)
+        assertEquals(11.75, year.total!!, 0.0)
+        assertEquals(2, year.count)
+
+        assertEquals(listOf("2026-12", "2026-06", "2026-04", "2026-02", "2024-06"), ledger.months.map { it.month })
+        val above = ledger.months.last()
+        assertFalse(above.exempt)
+        assertTrue(above.darfDue)
+        assertEquals("6015", above.darfCode)
+        assertEquals(LocalDate.of(2024, 7, 31), above.darfDueOn)
+        assertTrue(ledger.months[2].dayTrade)
+        assertTrue(ledger.months[0].exempt)
+
+        // Only the position that differs from B3.
+        assertEquals(listOf(0.01), ledger.positionChecks.map { it.difference })
+        val withoutReport = ledger.dividendChecks.single { it.month == "2026-03" }
+        assertNull(withoutReport.reported)
+        assertNull(withoutReport.difference)
+    }
+
+    @Test
+    fun refusesVersionsBefore6WithoutReadingThem() {
+        listOf(5, 4, 3).forEach { version ->
+            val older = LedgerFixture.create(File(folder.root, "v$version.db"), version = version)
+            // Without its tables, any query past the version would fail with another message.
+            SQLiteDatabase.openOrCreateDatabase(older, null).use { database ->
+                listOf("v_calc_posicao_atual", "v_calc_ordens", "v_calc_proventos_por_ticker_ano", "v_ultima_atualizacao").forEach { database.execSQL("DROP VIEW $it") }
+            }
+            val error = assertThrows(IllegalStateException::class.java) { repository.import(older.inputStream()) }
+            assertTrue(error.message!!, "version $version" in error.message!!)
+        }
+        // PRAGMA user_version has to be recent too.
+        val stale = LedgerFixture.create(File(folder.root, "stale.db"))
+        SQLiteDatabase.openOrCreateDatabase(stale, null).use { it.execSQL("PRAGMA user_version = 5") }
+        assertThrows(IllegalStateException::class.java) { repository.import(stale.inputStream()) }
+        assertEquals(4, repository.import(LedgerFixture.create(File(folder.root, "v7.db"), version = 7).inputStream()).positions.size)
     }
 
     @Test
     fun emptyDatabaseHasNoMovements() {
         val ledger = repository.import(LedgerFixture.create(File(folder.root, "empty.db"), fill = false).inputStream())
         assertTrue(ledger.movements.isEmpty())
+        assertTrue(ledger.positions.isEmpty())
+        assertTrue(ledger.months.isEmpty())
         assertNull(ledger.updatedOn)
     }
 
     @Test
     fun rejectedFilesKeepTheEarlierCopy() {
         repository.import(original.inputStream())
-        val older = LedgerFixture.create(File(folder.root, "v1.db"), version = 1)
-        val versionError = assertThrows(IllegalStateException::class.java) { repository.import(older.inputStream()) }
-        assertTrue(versionError.message!!, "version 1" in versionError.message!!)
+        assertThrows(IllegalStateException::class.java) { repository.import(LedgerFixture.create(File(folder.root, "v5.db"), version = 5).inputStream()) }
 
         assertThrows(IllegalStateException::class.java) { repository.import("not a database, just some text".repeat(50).byteInputStream()) }
 
@@ -112,7 +173,7 @@ class LedgerRepositoryTest {
         SQLiteDatabase.openOrCreateDatabase(incomplete, null).use { it.execSQL("DROP TABLE ordens") }
         assertThrows(IllegalStateException::class.java) { repository.import(incomplete.inputStream()) }
 
-        assertEquals(3, repository.load()!!.positions.size)
+        assertEquals(4, repository.load()!!.positions.size)
         assertFalse(File(copy.path + ".new").exists())
     }
 

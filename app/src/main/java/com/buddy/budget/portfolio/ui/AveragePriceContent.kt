@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,14 +37,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.buddy.budget.i18n.tr
 import com.buddy.budget.portfolio.PortfolioViewModel
 import com.buddy.budget.portfolio.data.DriveLink
+import com.buddy.budget.portfolio.model.DividendYear
+import com.buddy.budget.portfolio.model.FractionAuction
 import com.buddy.budget.portfolio.model.Ledger
+import com.buddy.budget.portfolio.model.MonthReport
 import com.buddy.budget.portfolio.model.Movement
 import com.buddy.budget.portfolio.model.MovementType
+import com.buddy.budget.portfolio.model.Position
+import com.buddy.budget.portfolio.model.YearPosition
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -133,53 +141,246 @@ private fun FolderDialog(connected: Boolean, onFolder: (String) -> Boolean, onCl
     )
 }
 
+/** Pages of the whole portfolio, besides the list of stocks and one stock's detail. */
+private enum class LedgerPage { YEARS, DIVIDENDS, MONTHS, QUALITY }
+
 @Composable
 internal fun AveragePriceList(ledger: Ledger?, today: LocalDate, modifier: Modifier = Modifier, source: @Composable () -> Unit) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var page by rememberSaveable { mutableStateOf<LedgerPage?>(null) }
     val position = ledger?.positions?.find { it.ticker == selected }
-    BackHandler(enabled = position != null) { selected = null }
+    val shownPage = page.takeIf { ledger != null }
+    BackHandler(enabled = position != null || shownPage != null) {
+        selected = null
+        page = null
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (ledger != null && position != null) {
-            val movements = ledger.movements.filter { it.ticker == position.ticker }
-            item { StockHeader(position) { selected = null } }
-            item { UpdatedOn(ledger) }
+        when {
+            ledger != null && position != null -> stockItems(ledger, position, today) { selected = null }
+            ledger != null && shownPage != null -> pageItems(ledger, shownPage) { page = null }
+            else -> {
+                item {
+                    SectionCard(tr("Average price")) {
+                        if (ledger == null || ledger.movements.isEmpty()) {
+                            Text(tr("Sync or import carteira.db to see your average prices and what you paid over time."))
+                        } else {
+                            UpdatedOn(ledger)
+                        }
+                        Text(referenceOnly(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        source()
+                    }
+                }
+                if (ledger != null && ledger.movements.isNotEmpty()) {
+                    item {
+                        SectionCard(tr("Income tax")) {
+                            listOf(
+                                LedgerPage.YEARS to tr("Position on 31/12 (Bens e Direitos)"),
+                                LedgerPage.DIVIDENDS to tr("Dividends by year"),
+                                LedgerPage.MONTHS to tr("Monthly sales report"),
+                                LedgerPage.QUALITY to tr("Data quality"),
+                            ).forEach { (target, label) ->
+                                OutlinedButton(onClick = { page = target }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                            }
+                        }
+                    }
+                }
+                items(ledger?.positions.orEmpty(), key = { it.ticker }) { stock -> StockCard(stock) { selected = stock.ticker } }
+            }
+        }
+    }
+}
+
+private fun referenceOnly() =
+    tr("Data for reference. The proof of the cost is the brokerage note. Confirm with an accountant or at the Receita Federal's NAF.")
+
+/** One stock: what it is worth to you now, what you paid over time, and its year-end positions and dividends. */
+private fun LazyListScope.stockItems(ledger: Ledger, position: Position, today: LocalDate, onBack: () -> Unit) {
+    val movements = ledger.movements.filter { it.ticker == position.ticker }
+    item { StockHeader(position, onBack) }
+    item { UpdatedOn(ledger) }
+    item {
+        SectionCard(tr("Prices paid until today")) {
+            PurchasesChart(movements, today)
+            Text(
+                tr("Dots: the price of each purchase. Line: your average price. Dashed lines: splits and bonus shares, which lower the average because the same cost is shared by more shares. Sales lower the quantity and the cost but not the average, which only starts over after you sell everything."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    item {
+        SectionCard(tr("History")) {
+            if (movements.any { it.proven == false }) {
+                Text(
+                    tr("Orders not proven have no brokerage note on file: under audit their cost may count as zero (RIR/2018, art. 843 §3º, III)."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            movements.asReversed().forEachIndexed { index, movement ->
+                if (index > 0) HorizontalDivider()
+                MovementRow(movement)
+            }
+        }
+    }
+    val auctions = ledger.auctions.filter { it.ticker == position.ticker }
+    if (auctions.isNotEmpty()) item { AuctionsCard(auctions) }
+    val years = ledger.yearPositions.filter { it.ticker == position.ticker }
+    if (years.isNotEmpty()) item { YearPositionsCard(years) }
+    val paid = ledger.dividendYears.filter { it.ticker == position.ticker }
+    if (paid.isNotEmpty()) {
+        item {
+            SectionCard(tr("Dividends by year")) {
+                paid.asReversed().forEachIndexed { index, year ->
+                    if (index > 0) HorizontalDivider()
+                    DividendRows(year, year.year.toString())
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.pageItems(ledger: Ledger, page: LedgerPage, onBack: () -> Unit) {
+    val title = when (page) {
+        LedgerPage.YEARS -> tr("Position on 31/12 (Bens e Direitos)")
+        LedgerPage.DIVIDENDS -> tr("Dividends by year")
+        LedgerPage.MONTHS -> tr("Monthly sales report")
+        LedgerPage.QUALITY -> tr("Data quality")
+    }
+    item { PageHeader(title, onBack) }
+    item { UpdatedOn(ledger) }
+    when (page) {
+        LedgerPage.YEARS -> {
+            item { Text(referenceOnly(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            ledger.yearPositions.groupBy { it.year }.toSortedMap(reverseOrder()).forEach { (_, positions) ->
+                val first = positions.first()
+                item {
+                    SectionCard(yearTitle(first)) {
+                        positions.forEachIndexed { index, year ->
+                            if (index > 0) HorizontalDivider()
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("${year.ticker} · ${year.company ?: "—"}", style = MaterialTheme.typography.titleSmall)
+                                Text(yearLine(year), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        LedgerPage.DIVIDENDS -> ledger.dividendYears.groupBy { it.year }.toSortedMap(reverseOrder()).forEach { (year, stocks) ->
             item {
-                SectionCard(tr("Prices paid until today")) {
-                    PurchasesChart(movements, today)
+                SectionCard(year.toString()) {
+                    stocks.forEachIndexed { index, stock ->
+                        if (index > 0) HorizontalDivider()
+                        DividendRows(stock, stock.ticker)
+                    }
+                }
+            }
+        }
+        LedgerPage.MONTHS -> {
+            item {
+                Text(
+                    tr("For reference. The app neither issues nor pays a DARF and declares nothing. The due date is estimated (last business day of the following month): check the Receita's calendar. Confirm the R$ 20 thousand exemption and the report (no losses of earlier months are offset; fractions sold at auction count as sales, to be safe) with an accountant or at the NAF."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (ledger.months.isEmpty()) item { Text(tr("No sales yet.")) }
+            items(ledger.months, key = { it.month }) { month -> MonthCard(month) }
+        }
+        LedgerPage.QUALITY -> {
+            item {
+                SectionCard(tr("Positions against B3")) {
+                    if (ledger.positionChecks.isEmpty()) Text(tr("Every position matches B3's reports."), style = MaterialTheme.typography.bodyMedium)
+                    ledger.positionChecks.forEach { check ->
+                        Text(
+                            tr("%s · %s: calculated %s, B3 %s, difference %s").format(
+                                check.reference.format(dayFormat), check.ticker, quantity(check.calculated), quantity(check.b3), quantity(check.difference),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Text(
-                        tr("Dots: the price of each purchase. Line: your average price. Dashed lines: splits and bonus shares, which lower the average because the same cost is shared by more shares. Sales lower the quantity and the cost but not the average, which only starts over after you sell everything."),
+                        tr("Differences of hundredths in stocks with fractions are expected: B3 shows fractions truncated. B3's figures are for reference."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             item {
-                SectionCard(tr("History")) {
-                    movements.asReversed().forEachIndexed { index, movement ->
-                        if (index > 0) HorizontalDivider()
-                        MovementRow(movement)
+                SectionCard(tr("Dividends against B3")) {
+                    ledger.dividendChecks.forEach { check ->
+                        Text(
+                            if (check.reported == null) tr("%s: database R$ %s · no B3 report").format(monthLabel(check.month), money(check.inDatabase))
+                            else tr("%s: database R$ %s · B3 R$ %s · difference %s").format(
+                                monthLabel(check.month), money(check.inDatabase), money(check.reported), check.difference?.let { "R$ " + money(it) } ?: "—",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
             }
-        } else {
-            item {
-                SectionCard(tr("Average price")) {
-                    if (ledger == null || ledger.movements.isEmpty()) {
-                        Text(tr("Sync or import carteira.db to see your average prices and what you paid over time."))
-                    } else {
-                        UpdatedOn(ledger)
-                    }
-                    source()
-                }
-            }
-            items(ledger?.positions.orEmpty(), key = { it.ticker }) { stock -> StockCard(stock) { selected = stock.ticker } }
         }
     }
 }
+
+@Composable
+private fun PageHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** A month of sales: whether it is exempt, and a DARF warning in words, not only in color. */
+@Composable
+private fun MonthCard(month: MonthReport) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(monthLabel(month.month), style = MaterialTheme.typography.titleMedium)
+            Text(tr("sales R$ %s · gain or loss R$ %s").format(money(month.sales), money(month.gain)), style = MaterialTheme.typography.bodyMedium)
+            Text(tr(if (month.exempt) "sales up to R$ 20 thousand: exempt" else "sales above R$ 20 thousand"), style = MaterialTheme.typography.bodySmall)
+            if (month.dayTrade) Text(tr("day trade"), style = MaterialTheme.typography.bodySmall)
+            if (month.darfDue) {
+                Text(
+                    tr("DARF code %s may be due; due on %s").format(month.darfCode ?: "—", month.darfDueOn?.format(dayFormat) ?: "—"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            month.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+/** Cash received for fractions sold at auction: no shares change hands here, the fraction already left. */
+@Composable
+private fun AuctionsCard(auctions: List<FractionAuction>) {
+    SectionCard(tr("Cash from fractions sold at auction")) {
+        auctions.forEach { auction ->
+            Text(
+                tr("%s: %s shares · received R$ %s · cost removed %s · result %s").format(
+                    auction.date.format(dayFormat), quantity(auction.quantity), money(auction.received),
+                    auction.costRemoved?.let { "R$ " + money(it) } ?: "—", auction.result?.let { "R$ " + money(it) } ?: "—",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+private fun monthLabel(month: String) = month.substring(5, 7) + "/" + month.substring(0, 4)
+
+private fun yearTitle(year: YearPosition) =
+    if (year.partial) tr("Until %s (year not over)").format(year.until.format(dayFormat)) else year.until.format(dayFormat)
+
+private fun yearLine(year: YearPosition) =
+    tr("%s shares · cost R$ %s").format(quantity(year.shares), money(year.cost)) + " · " + tr("average %s").format(year.average?.let(::price) ?: "—")
 
 /** The chart under a readout of the purchases selected on it: there no finger covers it, and it covers no dots. */
 @Composable
@@ -204,35 +405,38 @@ private fun purchaseLine(purchase: Movement) =
 @Composable
 private fun UpdatedOn(ledger: Ledger) {
     Text(
-        tr("Data updated on %s · last order on %s").format(ledger.updatedOn?.format(dayFormat) ?: "—", ledger.lastOrderOn?.format(dayFormat) ?: "—"),
+        tr("Data updated on %s · last order on %s").format(ledger.updatedOn?.format(dayFormat) ?: "—", ledger.lastOrderOn?.format(dayFormat) ?: "—") +
+            "\n" + tr("Database version %d").format(ledger.version),
         style = MaterialTheme.typography.bodyMedium,
     )
 }
 
 @Composable
-private fun StockCard(position: Movement, onClick: () -> Unit) {
+private fun StockCard(position: Position, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(position.ticker, style = MaterialTheme.typography.titleMedium)
                 Text(position.company ?: "—", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(holding(position), style = MaterialTheme.typography.bodySmall)
+                Text(provenCount(position), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            position.averageAfter?.let { Text(price(it), style = MaterialTheme.typography.titleMedium) }
+            position.average?.let { Text(price(it), style = MaterialTheme.typography.titleMedium) }
         }
     }
 }
 
 @Composable
-private fun StockHeader(position: Movement, onBack: () -> Unit) {
+private fun StockHeader(position: Position, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
         Column(Modifier.weight(1f)) {
             Text(position.ticker, style = MaterialTheme.typography.titleLarge)
             Text(position.company ?: "—", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(holding(position), style = MaterialTheme.typography.bodyMedium)
+            Text(provenCount(position), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        position.averageAfter?.let { average ->
+        position.average?.let { average ->
             Column(horizontalAlignment = Alignment.End) {
                 Text(tr("Average price"), style = MaterialTheme.typography.labelSmall)
                 Text(price(average), style = MaterialTheme.typography.titleLarge)
@@ -241,8 +445,10 @@ private fun StockHeader(position: Movement, onBack: () -> Unit) {
     }
 }
 
-private fun holding(position: Movement) =
-    if (position.sharesAfter > 0) tr("%s shares · cost R$ %s").format(quantity(position.sharesAfter), money(position.costAfter))
+private fun provenCount(position: Position) = tr("%d of %d orders proven by a brokerage note").format(position.proven, position.orders)
+
+private fun holding(position: Position) =
+    if (position.shares > 0) tr("%s shares · cost R$ %s").format(quantity(position.shares), money(position.cost))
     else tr("Nothing held now")
 
 @Composable
@@ -255,12 +461,20 @@ private fun MovementRow(movement: Movement) {
         val details = listOfNotNull(
             tr("quantity %s").format(quantity(abs(movement.quantity))),
             movement.total?.let { tr("total R$ %s").format(money(it)) },
+            // Without a note there are no fees, and the cost is the total.
+            movement.fees?.takeIf { movement.proven == true }?.let { tr("fees R$ %s").format(money(it)) },
+            movement.cost?.takeIf { movement.proven == true }?.let {
+                tr(if (movement.type == MovementType.SELL) "net R$ %s" else "cost R$ %s").format(money(it))
+            },
             movement.factor,
             movement.bonusCost?.let { tr("assigned cost R$ %s per share").format(money(it)) },
+            movement.costRemoved?.let { tr("cost removed R$ %s").format(money(it)) },
             movement.result?.let { tr("result R$ %s").format(money(it)) },
             movement.averageAfter?.let { tr("average after %s").format(price(it)) },
         )
         Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+        movement.document?.let { Text(tr("notice: %s").format(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        movement.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         movement.proven?.let { proven ->
             Text(
                 tr(if (proven) "proven by a brokerage note" else "not proven"),
@@ -268,10 +482,54 @@ private fun MovementRow(movement: Movement) {
                 color = if (proven) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             )
         }
+        movement.noteLink?.let { link ->
+            val opener = LocalUriHandler.current
+            TextButton(onClick = { runCatching { opener.openUri(link) } }) { Text(tr("Open the brokerage note")) }
+        }
     }
 }
 
-/** An average price, with the 4 decimals the database shows. */
+/** What was held on 31/12 of each year, at cost, for Bens e Direitos; the year going on ends at the last movement. */
+@Composable
+private fun YearPositionsCard(years: List<YearPosition>) {
+    SectionCard(tr("Position at the end of each year")) {
+        years.asReversed().forEachIndexed { index, year ->
+            if (index > 0) HorizontalDivider()
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(yearTitle(year), style = MaterialTheme.typography.titleSmall)
+                Text(yearLine(year), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** One stock's payments in one year, under [title]; a figure B3 didn't report shows as a dash, not as zero. */
+@Composable
+private fun DividendRows(year: DividendYear, title: String) {
+    fun amount(value: Double?) = value?.let { "R$ " + money(it) } ?: "—"
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            tr(if (year.count == 1) "%s · %s in %d payment" else "%s · %s in %d payments").format(title, amount(year.total), year.count),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        listOf(
+            tr("Dividends") to year.dividends,
+            tr("JCP, net") to year.jcpNet,
+            tr("JCP, gross") to year.jcpGross,
+            tr("JCP, tax withheld") to year.jcpWithheld,
+            tr("Income from funds") to year.income,
+            tr("Other") to year.other,
+        ).forEach { (label, value) ->
+            // Read out as one: the amount with its label.
+            Row(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(amount(value), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** An average price, with 4 decimals. */
 private fun price(value: Double) = "R$ " + "%,.4f".format(value)
 
 /** Whole shares without decimals, fractions with up to 2. */

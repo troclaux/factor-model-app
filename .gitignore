@@ -54,3 +54,5 @@ posicao*.csv
 historico*.csv
 empresas*.csv
 apuracao*.csv
+calc_*.csv
+eventos*.csv

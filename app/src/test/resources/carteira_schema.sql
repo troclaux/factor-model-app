@@ -1,3 +1,9 @@
+-- carteira.db schema_version 6. DUAS CAMADAS:
+-- (1) DADOS DE ORIGEM: objetos SEM prefixo calc_; vem dos arquivos (extratos, notas, avisos, relatorios B3).
+-- (2) DERIVADOS: prefixo calc_ (tabelas) e v_calc_ (views); calculados pelo build_carteira.py a cada geracao; o app so LE; nunca editar.
+
+-- ================= (1) DADOS DE ORIGEM =================
+
 CREATE TABLE schema_version(
  version INTEGER PRIMARY KEY, aplicado_em TEXT NOT NULL, descricao TEXT NOT NULL);
 
@@ -17,17 +23,16 @@ CREATE TABLE ordens(
  ticker_original TEXT NOT NULL, tipo TEXT NOT NULL CHECK(tipo IN ('C','V')),
  mercado TEXT NOT NULL CHECK(mercado IN ('Mercado Fracionário','Mercado à Vista')),
  quantidade REAL NOT NULL CHECK(quantidade>0), preco REAL NOT NULL CHECK(preco>0), valor REAL NOT NULL CHECK(valor>0),
- taxas_nota REAL CHECK(taxas_nota IS NULL OR taxas_nota>=0), custo_total REAL NOT NULL, instituicao TEXT NOT NULL,
- nota_id INTEGER REFERENCES notas(id), comprovada_por_nota INTEGER NOT NULL DEFAULT 0 CHECK(comprovada_por_nota IN (0,1)),
- fonte TEXT NOT NULL, fonte_liquidacao TEXT,
- CHECK((nota_id IS NULL AND comprovada_por_nota=0 AND taxas_nota IS NULL) OR (nota_id IS NOT NULL AND comprovada_por_nota=1)));
+ instituicao TEXT NOT NULL,
+ nota_id INTEGER REFERENCES notas(id), fonte TEXT NOT NULL, fonte_liquidacao TEXT);
 
 CREATE TABLE eventos(
  id INTEGER PRIMARY KEY, data TEXT NOT NULL, ticker TEXT NOT NULL REFERENCES empresas(ticker),
  tipo TEXT NOT NULL CHECK(tipo IN ('bonificacao','desdobro','grupamento','fracao','leilao_fracao')),
- quantidade REAL NOT NULL, fator TEXT, custo_atribuido_unit REAL, valor REAL, preco_unit REAL,
- afeta_posicao INTEGER NOT NULL CHECK(afeta_posicao IN (0,1)), data_base TEXT, documento TEXT, fonte TEXT NOT NULL,
- CHECK(tipo<>'bonificacao' OR custo_atribuido_unit IS NOT NULL));
+ quantidade REAL NOT NULL, fator TEXT, razao_nova_por_antiga REAL, custo_atribuido_unit REAL, valor REAL, preco_unit REAL,
+ data_base TEXT, documento TEXT, fonte TEXT NOT NULL,
+ CHECK(tipo<>'bonificacao' OR custo_atribuido_unit IS NOT NULL),
+ CHECK(tipo NOT IN ('bonificacao','desdobro') OR razao_nova_por_antiga IS NOT NULL));
 
 CREATE TABLE proventos(
  id INTEGER PRIMARY KEY, ticker TEXT NOT NULL REFERENCES empresas(ticker),
@@ -36,36 +41,15 @@ CREATE TABLE proventos(
  valor_unitario REAL, valor_bruto REAL, ir_retido REAL, valor_liquido REAL NOT NULL CHECK(valor_liquido>=0),
  instituicao TEXT NOT NULL, fonte TEXT NOT NULL, confirmado_por TEXT);
 
-CREATE TABLE movimentos_custodia(
- id INTEGER PRIMARY KEY, ticker TEXT NOT NULL REFERENCES empresas(ticker), data TEXT NOT NULL,
- tipo_mov TEXT NOT NULL CHECK(tipo_mov IN ('compra','venda','bonificacao','desdobro','grupamento','fracao_saida')),
- ordem_id INTEGER REFERENCES ordens(id), evento_id INTEGER REFERENCES eventos(id),
- quantidade REAL NOT NULL, valor_custo REAL NOT NULL, qtd_antes REAL NOT NULL, qtd_apos REAL NOT NULL,
- custo_apos REAL NOT NULL, preco_medio_antes REAL, preco_medio_apos REAL, valor_alienacao REAL, resultado REAL,
- comprovada INTEGER CHECK(comprovada IS NULL OR comprovada IN (0,1)), observacao TEXT, calculado_em TEXT NOT NULL,
- CHECK((ordem_id IS NULL) <> (evento_id IS NULL)));
-
 CREATE TABLE alienacoes_fracao(
  evento_leilao_id INTEGER PRIMARY KEY REFERENCES eventos(id), evento_fracao_id INTEGER REFERENCES eventos(id),
- ticker TEXT NOT NULL REFERENCES empresas(ticker), data_leilao TEXT NOT NULL, quantidade REAL NOT NULL,
- valor_recebido REAL NOT NULL, custo_baixado REAL, resultado REAL, calculado_em TEXT NOT NULL);
-
-CREATE TABLE posicao_anual(
- ticker TEXT NOT NULL REFERENCES empresas(ticker), ano INTEGER NOT NULL, data_posicao TEXT NOT NULL, parcial INTEGER NOT NULL CHECK(parcial IN (0,1)),
- quantidade REAL NOT NULL, custo_total REAL NOT NULL, preco_medio REAL, calculado_em TEXT NOT NULL, PRIMARY KEY(ticker, ano));
-
-CREATE TABLE apuracao_mensal(
- mes TEXT PRIMARY KEY, total_vendas REAL NOT NULL, n_vendas INTEGER NOT NULL, vendas_leilao_fracao REAL NOT NULL,
- total_alienacoes REAL NOT NULL, custo_baixado REAL NOT NULL, ganho_perda_vendas REAL NOT NULL, ganho_perda_leilao_fracao REAL NOT NULL,
- ganho_perda_total REAL NOT NULL, isento_20k INTEGER NOT NULL CHECK(isento_20k IN (0,1)), day_trade INTEGER NOT NULL CHECK(day_trade IN (0,1)),
- darf_devido INTEGER NOT NULL CHECK(darf_devido IN (0,1)), darf_codigo TEXT, observacao TEXT, calculado_em TEXT NOT NULL);
+ valor_recebido REAL NOT NULL);
 
 CREATE TABLE conferencia_posicao_b3(
- referencia TEXT NOT NULL, ticker TEXT NOT NULL, qtd_calculada REAL NOT NULL, qtd_por_data_negocio REAL NOT NULL, qtd_b3 REAL NOT NULL, diferenca REAL NOT NULL,
- fonte_b3 TEXT NOT NULL, calculado_em TEXT NOT NULL, PRIMARY KEY(referencia, ticker));
+ referencia TEXT NOT NULL, ticker TEXT NOT NULL, qtd_b3 REAL NOT NULL, fonte_b3 TEXT NOT NULL, PRIMARY KEY(referencia, ticker));
 
 CREATE TABLE conferencia_proventos_mensal(
- mes TEXT PRIMARY KEY, total_banco REAL NOT NULL, total_relatorio_b3 REAL, diferenca REAL, fonte_relatorio TEXT, calculado_em TEXT NOT NULL);
+ mes TEXT PRIMARY KEY, total_relatorio_b3 REAL NOT NULL, fonte_relatorio TEXT NOT NULL);
 
 CREATE TABLE atualizacoes(
  id INTEGER PRIMARY KEY CHECK(id>0),
@@ -86,32 +70,87 @@ CREATE INDEX ix_eventos_ticker_data ON eventos(ticker, data);
 
 CREATE INDEX ix_proventos_ticker_data ON proventos(ticker, data_pagamento);
 
-CREATE INDEX ix_mov_ticker_id ON movimentos_custodia(ticker, id);
-
-CREATE INDEX ix_mov_data ON movimentos_custodia(data);
-
 CREATE VIEW v_ordens AS
  SELECT o.id, o.data_negocio, o.data_liquidacao, o.ticker, e.razao_social, e.cnpj, o.ticker_original, o.tipo, o.mercado,
-  o.quantidade, o.preco, o.valor, o.taxas_nota, o.custo_total, o.comprovada_por_nota,
-  CASE o.comprovada_por_nota WHEN 1 THEN 'comprovada por nota' ELSE 'não comprovada' END AS situacao,
-  n.numero AS nota_numero, n.drive_link AS nota_drive_link, o.instituicao, o.fonte
+  o.quantidade, o.preco, o.valor, o.nota_id, n.numero AS nota_numero, n.drive_link AS nota_drive_link, o.instituicao, o.fonte
  FROM ordens o JOIN empresas e ON e.ticker=o.ticker LEFT JOIN notas n ON n.id=o.nota_id;
 
-CREATE VIEW v_preco_medio_atual AS
- SELECT m.ticker, m.qtd_apos AS quantidade, round(m.custo_apos,2) AS custo_total, round(m.preco_medio_apos,4) AS preco_medio,
+CREATE VIEW v_entradas_preco_medio AS
+ SELECT o.ticker, o.data_negocio AS data, 0 AS ordem_no_dia, o.id AS item_id, 'ordem' AS origem,
+  CASE o.tipo WHEN 'C' THEN 'compra' ELSE 'venda' END AS tipo_mov,
+  CASE o.tipo WHEN 'C' THEN o.quantidade ELSE -o.quantidade END AS quantidade,
+  o.valor AS valor, o.nota_id AS nota_id, NULL AS custo_atribuido_unit
+ FROM ordens o
+ UNION ALL
+ SELECT e.ticker, e.data, 1, e.id, 'evento', e.tipo, e.quantidade, NULL, NULL, e.custo_atribuido_unit
+ FROM eventos e WHERE e.tipo<>'leilao_fracao'
+ ORDER BY ticker, data, ordem_no_dia, item_id;
+
+CREATE VIEW v_ultima_atualizacao AS
+ SELECT * FROM atualizacoes ORDER BY id DESC LIMIT 1;
+
+-- ================= (2) DERIVADOS (calc_*) =================
+
+-- taxas rateadas da nota, custo total e situacao (comprovada por nota) de cada ordem
+CREATE TABLE calc_ordens(
+ ordem_id INTEGER PRIMARY KEY REFERENCES ordens(id), taxas REAL NOT NULL, custo_total REAL NOT NULL,
+ comprovada_por_nota INTEGER NOT NULL CHECK(comprovada_por_nota IN (0,1)), situacao TEXT NOT NULL);
+
+-- preco medio passo a passo: uma linha por entrada de v_entradas_preco_medio (chave: ordem_no_dia + item_id)
+CREATE TABLE calc_movimentos_pm(
+ seq INTEGER PRIMARY KEY, ticker TEXT NOT NULL REFERENCES empresas(ticker), data TEXT NOT NULL, ordem_no_dia INTEGER NOT NULL CHECK(ordem_no_dia IN (0,1)),
+ item_id INTEGER NOT NULL, origem TEXT NOT NULL CHECK(origem IN ('ordem','evento')),
+ tipo_mov TEXT NOT NULL CHECK(tipo_mov IN ('compra','venda','bonificacao','desdobro','grupamento','fracao')),
+ ordem_id INTEGER REFERENCES ordens(id), evento_id INTEGER REFERENCES eventos(id),
+ quantidade REAL NOT NULL, valor_custo REAL NOT NULL, qtd_antes REAL NOT NULL, qtd_apos REAL NOT NULL, custo_antes REAL NOT NULL, custo_apos REAL NOT NULL,
+ pm_antes REAL, pm_apos REAL, baixa REAL, valor_alienacao REAL, resultado REAL, comprovada INTEGER, observacao TEXT,
+ UNIQUE(ordem_no_dia, item_id), CHECK((origem='ordem' AND ordem_id IS NOT NULL AND evento_id IS NULL) OR (origem='evento' AND evento_id IS NOT NULL AND ordem_id IS NULL)));
+
+-- leilao de fracao: custo baixado da fracao e resultado
+CREATE TABLE calc_alienacoes_fracao(
+ evento_leilao_id INTEGER PRIMARY KEY REFERENCES eventos(id), ticker TEXT NOT NULL REFERENCES empresas(ticker), data_leilao TEXT NOT NULL, quantidade REAL NOT NULL,
+ valor_recebido REAL NOT NULL, custo_baixado REAL, resultado REAL);
+
+-- quantidade, custo e PM em 31/12 de cada ano (parcial = 1 no ano em curso)
+CREATE TABLE calc_posicao_anual(
+ ticker TEXT NOT NULL REFERENCES empresas(ticker), ano INTEGER NOT NULL, data_posicao TEXT NOT NULL, parcial INTEGER NOT NULL CHECK(parcial IN (0,1)),
+ quantidade REAL NOT NULL, custo_total REAL NOT NULL, preco_medio REAL, PRIMARY KEY(ticker, ano));
+
+-- vendas, ganho/perda, isencao de R$ 20 mil, day trade, alerta de DARF 6015 e vencimento estimado (informativo)
+CREATE TABLE calc_apuracao_mensal(
+ mes TEXT PRIMARY KEY, total_vendas REAL NOT NULL, n_vendas INTEGER NOT NULL, vendas_leilao_fracao REAL NOT NULL,
+ total_alienacoes REAL NOT NULL, custo_baixado REAL NOT NULL, ganho_perda_vendas REAL NOT NULL, ganho_perda_leilao_fracao REAL NOT NULL,
+ ganho_perda_total REAL NOT NULL, isento_20k INTEGER NOT NULL CHECK(isento_20k IN (0,1)), day_trade INTEGER NOT NULL CHECK(day_trade IN (0,1)),
+ darf_devido INTEGER NOT NULL CHECK(darf_devido IN (0,1)), darf_codigo TEXT, darf_vencimento_estimado TEXT, observacao TEXT);
+
+-- posicao calculada x quantidade da B3, com diferenca
+CREATE TABLE calc_conferencia_posicao_b3(
+ referencia TEXT NOT NULL, ticker TEXT NOT NULL, qtd_calculada REAL NOT NULL, qtd_por_data_negocio REAL NOT NULL, qtd_b3 REAL NOT NULL, diferenca REAL NOT NULL,
+ fonte_b3 TEXT NOT NULL, PRIMARY KEY(referencia, ticker));
+
+-- total de proventos do banco x relatorio B3, com diferenca
+CREATE TABLE calc_conferencia_proventos_mensal(
+ mes TEXT PRIMARY KEY, total_banco REAL NOT NULL, total_relatorio_b3 REAL, diferenca REAL, fonte_relatorio TEXT);
+
+CREATE INDEX ix_calc_mov_ticker ON calc_movimentos_pm(ticker, seq);
+
+-- posicao e preco medio atuais por ticker (ultimo movimento com saldo)
+CREATE VIEW v_calc_posicao_atual AS
+ SELECT m.ticker, e.razao_social, e.cnpj, m.qtd_apos AS quantidade, m.custo_apos AS custo_total, m.pm_apos AS preco_medio, m.data AS ate_data,
   (SELECT count(*) FROM ordens o WHERE o.ticker=m.ticker) AS n_ordens,
-  (SELECT count(*) FROM ordens o WHERE o.ticker=m.ticker AND o.comprovada_por_nota=1) AS n_comprovadas,
-  m.data AS ate_data
- FROM movimentos_custodia m WHERE m.qtd_apos>0 AND m.id=(SELECT max(m2.id) FROM movimentos_custodia m2 WHERE m2.ticker=m.ticker)
- ORDER BY m.ticker;
+  (SELECT count(*) FROM ordens o WHERE o.ticker=m.ticker AND o.nota_id IS NOT NULL) AS n_ordens_comprovadas
+ FROM calc_movimentos_pm m JOIN empresas e ON e.ticker=m.ticker
+ WHERE m.qtd_apos>0 AND m.seq=(SELECT max(x.seq) FROM calc_movimentos_pm x WHERE x.ticker=m.ticker) ORDER BY m.ticker;
 
-CREATE VIEW v_historico_preco_medio AS
- SELECT m.id AS seq, m.ticker, m.data, m.tipo_mov, m.quantidade AS qtd_movimento, m.valor_custo, m.qtd_apos AS qtd_acumulada,
-  round(m.custo_apos,2) AS custo_acumulado, round(m.preco_medio_apos,4) AS preco_medio_acumulado, m.valor_alienacao, m.resultado,
-  m.comprovada, m.ordem_id, m.evento_id, m.observacao
- FROM movimentos_custodia m ORDER BY m.ticker, m.id;
+-- ordens com taxas, custo total e situacao
+CREATE VIEW v_calc_ordens AS
+ SELECT o.id, o.data_negocio, o.data_liquidacao, o.ticker, e.razao_social, e.cnpj, o.ticker_original, o.tipo, o.mercado,
+  o.quantidade, o.preco, o.valor, c.taxas, c.custo_total, c.comprovada_por_nota, c.situacao, o.nota_id,
+  n.numero AS nota_numero, n.drive_link AS nota_drive_link, o.instituicao, o.fonte
+ FROM ordens o JOIN empresas e ON e.ticker=o.ticker JOIN calc_ordens c ON c.ordem_id=o.id LEFT JOIN notas n ON n.id=o.nota_id;
 
-CREATE VIEW v_proventos_por_ticker_ano AS
+-- totais de proventos por ticker e ano
+CREATE VIEW v_calc_proventos_por_ticker_ano AS
  SELECT ticker, substr(data_pagamento,1,4) AS ano,
   round(sum(CASE WHEN tipo='dividendo' THEN valor_liquido END),2) AS dividendos_liquido,
   round(sum(CASE WHEN tipo='jcp' THEN valor_bruto END),2) AS jcp_bruto,
@@ -121,11 +160,4 @@ CREATE VIEW v_proventos_por_ticker_ano AS
   round(sum(CASE WHEN tipo='outro' THEN valor_liquido END),2) AS outros_liquido,
   round(sum(valor_liquido),2) AS total_liquido, count(*) AS n_proventos
  FROM proventos GROUP BY ticker, substr(data_pagamento,1,4) ORDER BY ticker, ano;
-
-CREATE VIEW v_posicao_anual AS
- SELECT p.ticker, e.razao_social, e.cnpj, p.ano, p.data_posicao, p.parcial, p.quantidade, round(p.custo_total,2) AS custo_total,
-  round(p.preco_medio,4) AS preco_medio FROM posicao_anual p JOIN empresas e ON e.ticker=p.ticker ORDER BY p.ano, p.ticker;
-
-CREATE VIEW v_ultima_atualizacao AS
- SELECT * FROM atualizacoes ORDER BY id DESC LIMIT 1;
 
