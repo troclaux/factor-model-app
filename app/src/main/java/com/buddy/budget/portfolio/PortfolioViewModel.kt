@@ -542,10 +542,14 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 factorInputs != (factorHoldings(settings) to factorInvestment(settings))
         }
 
-    /** Recalculates when the result is from an earlier day, so the tab never shows old market data. */
-    fun refreshFactorsIfFromEarlierDay() {
-        val plannedAt = factorPlannedAt ?: return
-        if (!calculatingFactors && plannedAt.toLocalDate() != LocalDate.now()) calculateFactors()
+    /**
+     * Calculates when there is no result yet or it is from an earlier day, so the tab always shows
+     * up-to-date scores, weights and explanations without tapping Calculate orders.
+     */
+    fun refreshFactorsIfNeeded() {
+        if (calculatingFactors || heldShares.isEmpty()) return
+        val plannedAt = factorPlannedAt
+        if (plannedAt == null || plannedAt.toLocalDate() != LocalDate.now()) calculateFactors()
     }
 
     /** The stocks in My portfolio; empty when it is entered as weights, since orders need share counts to compare with. */

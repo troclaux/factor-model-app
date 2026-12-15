@@ -58,8 +58,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
-    // Market data changes daily: a result from an earlier day is recalculated as soon as the tab opens.
-    LaunchedEffect(Unit) { viewModel.refreshFactorsIfFromEarlierDay() }
+    // Scores are calculated as soon as the tab opens, and again when the result is from an earlier day.
+    LaunchedEffect(Unit) { viewModel.refreshFactorsIfNeeded() }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
