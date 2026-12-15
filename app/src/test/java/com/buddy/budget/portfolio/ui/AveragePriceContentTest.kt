@@ -65,8 +65,8 @@ class AveragePriceContentTest {
         AppLanguage.current = Language.EN
     }
 
-    private fun show(ledger: Ledger?, link: DriveLink = DriveLink(), error: String? = null) = compose.setContent {
-        BuddyTheme { Surface { AveragePriceList(ledger, today = LocalDate.of(2026, 12, 14)) { DriveSync(link, syncing = false, error, {}, { true }) } } }
+    private fun show(ledger: Ledger?, link: DriveLink = DriveLink(), error: String? = null, latestPrices: Map<String, Pair<LocalDate, Double>> = emptyMap()) = compose.setContent {
+        BuddyTheme { Surface { AveragePriceList(ledger, latestPrices, today = LocalDate.of(2026, 12, 14)) { DriveSync(link, syncing = false, error, {}, { true }) } } }
     }
 
     private fun shoot(name: String) = System.getenv("SHOTS")?.let { directory ->
@@ -88,7 +88,7 @@ class AveragePriceContentTest {
         show(fixture())
         compose.onNodeWithText("Dados atualizados em 12/12/2026 · última ordem em 05/12/2026\nVersão do banco 6").assertIsDisplayed()
         compose.onNodeWithText("Dados para consulta. A prova do custo é a nota de corretagem. Confirme com um contador ou no NAF da Receita Federal.").assertIsDisplayed()
-        compose.onNodeWithText("R$ 20,0000").assertIsDisplayed() // EFGH3, bought again after selling out.
+        compose.onNodeWithText("R$ 20,00").assertIsDisplayed() // EFGH3, bought again after selling out.
         compose.onNodeWithText("59,60 ações · custo R$ 281,75").assertIsDisplayed()
         scrollTo("Sem posição hoje")
         compose.onNodeWithText("—").assertIsDisplayed() // MNOP3 has no company name.
@@ -119,6 +119,34 @@ class AveragePriceContentTest {
 
         back()
         compose.onNodeWithText("EFGH3").assertIsDisplayed()
+    }
+
+    @Test
+    fun comparesTheLatestPriceWithTheAverage() {
+        val day = LocalDate.of(2026, 12, 11)
+        show(fixture(), latestPrices = mapOf("ABCD3" to (day to 7.5), "EFGH3" to (day to 15.0), "IJKL3" to (day to 9.0)))
+        compose.onNodeWithText("R$ 7,50").assertIsDisplayed()
+        compose.onNodeWithText("▲ 58,7% acima do seu preço médio").assertIsDisplayed()
+        compose.onNodeWithText("▼ 25,0% abaixo do seu preço médio").assertIsDisplayed()
+        compose.onNodeWithText("Último preço").assertIsDisplayed() // MNOP3 has none yet, so nothing to compare.
+        scrollTo("Sem posição hoje")
+        compose.onNodeWithText("R$ 9,00").assertIsDisplayed() // IJKL3 was sold: a price, but no average.
+        assertEquals(2, compose.onAllNodes(hasText("do seu preço médio", substring = true)).fetchSemanticsNodes().size)
+        shoot("latest")
+        compose.onNodeWithText("ABCD3").performClick()
+        compose.onNodeWithText("R$ 4,7273").assertIsDisplayed()
+        compose.onNodeWithText("Último preço · 11/12").assertIsDisplayed()
+        compose.onNodeWithText("▲ 58,7% acima do seu preço médio").assertIsDisplayed()
+        shoot("latest_detail")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun comparesPricesInTheDarkTheme() {
+        val day = LocalDate.of(2026, 12, 11)
+        show(fixture(), latestPrices = mapOf("ABCD3" to (day to 7.5), "EFGH3" to (day to 15.0)))
+        compose.onNodeWithText("▲ 58,7% acima do seu preço médio").assertIsDisplayed()
+        shoot("latest_dark")
     }
 
     private fun back() {

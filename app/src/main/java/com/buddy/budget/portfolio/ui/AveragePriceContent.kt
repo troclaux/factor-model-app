@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +53,9 @@ import com.buddy.budget.portfolio.model.Movement
 import com.buddy.budget.portfolio.model.MovementType
 import com.buddy.budget.portfolio.model.Position
 import com.buddy.budget.portfolio.model.YearPosition
+import com.buddy.budget.portfolio.model.percent
+import com.buddy.budget.ui.theme.Green500
+import com.buddy.budget.ui.theme.Green900
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -60,6 +64,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 private val dayFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+private val shortDayFormat = DateTimeFormatter.ofPattern("dd/MM")
 private val minuteFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
 /** The average price of every stock in the imported carteira.db; tapping one shows what was paid for it over time. */
@@ -74,7 +79,8 @@ fun AveragePriceContent(viewModel: PortfolioViewModel, modifier: Modifier) {
             consent.launch(IntentSenderRequest.Builder(it.intentSender).build())
         }
     }
-    AveragePriceList(viewModel.ledger, LocalDate.now(), modifier) {
+    LaunchedEffect(viewModel.ledger) { viewModel.refreshLedgerPrices() }
+    AveragePriceList(viewModel.ledger, viewModel.ledgerPrices, LocalDate.now(), modifier) {
         DriveSync(viewModel.driveLink, viewModel.syncingLedger, viewModel.syncError, { viewModel.syncLedger(askForAccess = true) }, viewModel::setDriveFolder)
         TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !viewModel.importingLedger, modifier = Modifier.fillMaxWidth()) {
             Text(tr(if (viewModel.importingLedger) "Importing…" else "Import carteira.db from a file"))
@@ -145,7 +151,13 @@ private fun FolderDialog(connected: Boolean, onFolder: (String) -> Boolean, onCl
 private enum class LedgerPage { YEARS, DIVIDENDS, MONTHS, QUALITY }
 
 @Composable
-internal fun AveragePriceList(ledger: Ledger?, today: LocalDate, modifier: Modifier = Modifier, source: @Composable () -> Unit) {
+internal fun AveragePriceList(
+    ledger: Ledger?,
+    latestPrices: Map<String, Pair<LocalDate, Double>>,
+    today: LocalDate,
+    modifier: Modifier = Modifier,
+    source: @Composable () -> Unit,
+) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableStateOf<LedgerPage?>(null) }
     val position = ledger?.positions?.find { it.ticker == selected }
@@ -160,7 +172,7 @@ internal fun AveragePriceList(ledger: Ledger?, today: LocalDate, modifier: Modif
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when {
-            ledger != null && position != null -> stockItems(ledger, position, today) { selected = null }
+            ledger != null && position != null -> stockItems(ledger, position, latestPrices[position.ticker], today) { selected = null }
             ledger != null && shownPage != null -> pageItems(ledger, shownPage) { page = null }
             else -> {
                 item {
@@ -188,7 +200,7 @@ internal fun AveragePriceList(ledger: Ledger?, today: LocalDate, modifier: Modif
                         }
                     }
                 }
-                items(ledger?.positions.orEmpty(), key = { it.ticker }) { stock -> StockCard(stock) { selected = stock.ticker } }
+                items(ledger?.positions.orEmpty(), key = { it.ticker }) { stock -> StockCard(stock, latestPrices[stock.ticker]) { selected = stock.ticker } }
             }
         }
     }
@@ -198,9 +210,14 @@ private fun referenceOnly() =
     tr("Data for reference. The proof of the cost is the brokerage note. Confirm with an accountant or at the Receita Federal's NAF.")
 
 /** One stock: what it is worth to you now, what you paid over time, and its year-end positions and dividends. */
-private fun LazyListScope.stockItems(ledger: Ledger, position: Position, today: LocalDate, onBack: () -> Unit) {
+private fun LazyListScope.stockItems(ledger: Ledger, position: Position, latest: Pair<LocalDate, Double>?, today: LocalDate, onBack: () -> Unit) {
     val movements = ledger.movements.filter { it.ticker == position.ticker }
     item { StockHeader(position, onBack) }
+    item {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) { PriceComparison(position.average, latest, ::price) }
+        }
+    }
     item { UpdatedOn(ledger) }
     item {
         SectionCard(tr("Prices paid until today")) {
@@ -405,15 +422,15 @@ private fun UpdatedOn(ledger: Ledger) {
 }
 
 @Composable
-private fun StockCard(position: Position, onClick: () -> Unit) {
+private fun StockCard(position: Position, latest: Pair<LocalDate, Double>?, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column {
                 Text(position.ticker, style = MaterialTheme.typography.titleMedium)
                 Text(position.company ?: "—", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(holding(position), style = MaterialTheme.typography.bodySmall)
             }
-            position.average?.let { Text(price(it), style = MaterialTheme.typography.titleMedium) }
+            PriceComparison(position.average, latest) { "R$ " + money(it) }
+            Text(holding(position), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -427,12 +444,40 @@ private fun StockHeader(position: Position, onBack: () -> Unit) {
             Text(position.company ?: "—", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(holding(position), style = MaterialTheme.typography.bodyMedium)
         }
-        position.average?.let { average ->
-            Column(horizontalAlignment = Alignment.End) {
-                Text(tr("Average price"), style = MaterialTheme.typography.labelSmall)
-                Text(price(average), style = MaterialTheme.typography.titleLarge)
-            }
+    }
+}
+
+/** What you paid on average beside the latest market price, and in words how far apart they are. */
+@Composable
+private fun PriceComparison(average: Double?, latest: Pair<LocalDate, Double>?, formatAverage: (Double) -> String) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            average?.let { LabeledPrice(tr("Average price"), formatAverage(it), Modifier.weight(1f)) }
+            LabeledPrice(
+                tr("Latest price") + (latest?.let { (date, _) -> " · " + date.format(shortDayFormat) } ?: ""),
+                latest?.let { (_, close) -> "R$ " + money(close) } ?: "–",
+                Modifier.weight(1f),
+            )
         }
+        if (average != null && latest != null) {
+            val difference = latest.second / average - 1
+            val above = difference >= 0
+            val onLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+            Text(
+                (if (above) "▲ " else "▼ ") + tr(if (above) "%s above your average price" else "%s below your average price").format(abs(difference).percent(1)),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (!above) MaterialTheme.colorScheme.error else if (onLight) Green900 else Green500,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LabeledPrice(label: String, value: String, modifier: Modifier) {
+    // Read out as one: the price with its label.
+    Column(modifier.semantics(mergeDescendants = true) {}) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleLarge)
     }
 }
 

@@ -136,6 +136,9 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     /** When prices were last tried, even if that failed, so a failure is not retried in a loop. */
     private var holdingsTriedOn: LocalDate? = null
+    /** Latest close, and its day, of the stocks in carteira.db, by ticker as the database names it. */
+    var ledgerPrices by mutableStateOf<Map<String, Pair<LocalDate, Double>>>(emptyMap())
+        private set
     /** The holdings and amount the shown factor result was calculated with. */
     private var factorInputs by mutableStateOf<Pair<Map<String, Double>, Double?>?>(null)
 
@@ -595,6 +598,21 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
             } finally {
                 refreshingHoldings = false
             }
+        }
+    }
+
+    /** Downloads the latest price of every stock in carteira.db. A stock whose price fails keeps its earlier one. */
+    suspend fun refreshLedgerPrices() {
+        val today = LocalDate.now()
+        val fetched = coroutineScope {
+            ledger?.positions.orEmpty().map { position ->
+                // Two weeks back, so holidays still leave a close.
+                async { position.ticker to runCatching { YahooFinance.fetchHistory("${position.ticker}.SA", today.minusDays(14), today.plusDays(1)).last() } }
+            }.awaitAll()
+        }
+        ledgerPrices = ledgerPrices + fetched.mapNotNull { (ticker, outcome) ->
+            outcome.onFailure { Log.w(TAG, "Average price: no price for $ticker", it) }
+                .getOrNull()?.let { (date, close) -> ticker to (date to close.traded) }
         }
     }
 
