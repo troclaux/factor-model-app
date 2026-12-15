@@ -74,8 +74,6 @@ data class PortfolioSettings(
     val factorRecords: List<FactorRecord> = emptyList(),
     /** ISO date (yyyy-MM-dd) the track record counts purchases from; empty until picked. */
     val trackRecordSince: String = "",
-    /** This month's amount for the Factors tab, as typed. */
-    val monthlyInvestment: String = "",
 )
 
 fun parseNumber(text: String): Double? = text.trim().replace(",", ".").toDoubleOrNull()

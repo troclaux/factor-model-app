@@ -106,8 +106,8 @@ fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
 private fun InvestCard(viewModel: PortfolioViewModel) {
     SectionCard(tr("This month")) {
         OutlinedTextField(
-            value = viewModel.settings.monthlyInvestment,
-            onValueChange = { text -> viewModel.update { it.copy(monthlyInvestment = text) } },
+            value = viewModel.monthlyInvestment,
+            onValueChange = { text -> viewModel.monthlyInvestment = text },
             label = { Text(tr("How much to invest this month (R$)")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,

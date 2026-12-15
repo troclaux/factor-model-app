@@ -111,6 +111,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     var portfolioTab by mutableStateOf(0)
     /** Parameters or Results. */
     var capmTab by mutableStateOf(0)
+    /** This month's amount for the Factors tab, as typed; not saved, so it starts at zero each time the app opens. */
+    var monthlyInvestment by mutableStateOf("0")
     var factorPlan by mutableStateOf<FactorPlan?>(null)
         private set
     var factorPlannedAt by mutableStateOf<LocalDateTime?>(null)
@@ -446,7 +448,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     /** Scores the stocks you hold on the book's factors and splits this month's money into whole shares to buy. */
     fun calculateFactors() {
         val current = settings
-        val investment = factorInvestment(current)
+        val investment = factorInvestment()
         val holdings = factorHoldings(current)
         val validation = when {
             current.current.mode != InputMode.SHARES -> tr("Enter My portfolio as share counts in Portfolio → Holdings.")
@@ -532,14 +534,14 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         settings.current.values.mapValues { (_, text) -> parseNumber(text) ?: 0.0 }.filterValues { it > 0 }
 
     /** This month's amount; with none typed, the scores are still calculated, with nothing to buy. */
-    private fun factorInvestment(settings: PortfolioSettings) = parseNumber(settings.monthlyInvestment)?.coerceAtLeast(0.0) ?: 0.0
+    private fun factorInvestment() = parseNumber(monthlyInvestment)?.coerceAtLeast(0.0) ?: 0.0
 
     /** Whether the shown factor result came from an earlier day or from different holdings or amount. */
     val factorPlanOutdated: Boolean
         get() {
             val plannedAt = factorPlannedAt ?: return false
             return plannedAt.toLocalDate() != LocalDate.now() ||
-                factorInputs != (factorHoldings(settings) to factorInvestment(settings))
+                factorInputs != (factorHoldings(settings) to factorInvestment())
         }
 
     /**
