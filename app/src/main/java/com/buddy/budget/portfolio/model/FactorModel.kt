@@ -216,14 +216,16 @@ object FactorModel {
             Draft(ticker, shares, status, scores, metrics, price, stock, stockMomentum)
         }
 
-        val scoreSum = drafts.filter { it.status == FactorStatus.OK }.sumOf { it.scores!!.composite!! }
+        // Targets follow the squared score, so a higher score pulls clearly more money than a slightly lower one.
+        fun tilt(draft: Draft) = draft.scores!!.composite!!.let { it * it }
+        val scoreSum = drafts.filter { it.status == FactorStatus.OK }.sumOf { tilt(it) }
         val currentValues = drafts.associate { it.ticker to it.shares * (it.price ?: 0.0) }
         val currentTotal = currentValues.values.sum()
         val total = currentTotal + investment
         // TODO: consider dividing each target by the stock's volatility (about a year of daily closes) and capping any
         //  one stock's weight (e.g. 25%), spreading the excess over the others, so each holding adds similar risk.
         val targets = drafts.associate { draft ->
-            draft.ticker to if (draft.status == FactorStatus.OK && scoreSum > 0) draft.scores!!.composite!! / scoreSum else 0.0
+            draft.ticker to if (draft.status == FactorStatus.OK && scoreSum > 0) tilt(draft) / scoreSum else 0.0
         }
         val prices = drafts.associate { it.ticker to it.price }
 

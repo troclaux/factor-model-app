@@ -154,6 +154,10 @@ class FactorModelTest {
         assertEquals(1.0, weights.values.sum(), 1e-9)
         assertTrue(weights.getValue("BEST3.SA") > weights.getValue("MIDD3.SA"))
         assertTrue(weights.getValue("MIDD3.SA") > weights.getValue("WORS3.SA"))
+        // Targets follow the squared score.
+        val composites = plan.stocks.associate { it.ticker to it.scores!!.composite!! }
+        val squaredRatio = (composites.getValue("BEST3.SA") / composites.getValue("MIDD3.SA")).let { it * it }
+        assertEquals(squaredRatio, weights.getValue("BEST3.SA") / weights.getValue("MIDD3.SA"), 1e-9)
         assertEquals("BEST3.SA", plan.stocks.first().ticker)
     }
 

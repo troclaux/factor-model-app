@@ -99,7 +99,8 @@ object FactorGuide {
             Entry("Final score", "The average of the four: (0.60 + 0.70 + 0.40 + 0.58) ÷ 4 = 0.57."),
             Entry(
                 "Target weight",
-                "If your stocks' scores add up to 2.85, ACME3's target is 0.57 ÷ 2.85 = 20% of the portfolio. If it is at 15% today, " +
+                "Scores are squared so higher ones get clearly more: 0.57² = 0.325. If your stocks' squared scores add up to 1.62, " +
+                    "ACME3's target is 0.325 ÷ 1.62 = 20% of the portfolio. If it is at 15% today, " +
                     "it is below target and may get part of this month's money.",
             ),
             Entry(
@@ -197,7 +198,8 @@ object FactorGuide {
             Entry("Nota final", "A média dos quatro: (0,60 + 0,70 + 0,40 + 0,58) ÷ 4 = 0,57."),
             Entry(
                 "Peso alvo",
-                "Se as notas das suas ações somam 2,85, o alvo da ACME3 é 0,57 ÷ 2,85 = 20% da carteira. Se hoje ela está com 15%, está " +
+                "As notas são elevadas ao quadrado para as maiores receberem bem mais: 0,57² = 0,325. Se os quadrados das notas das suas " +
+                    "ações somam 1,62, o alvo da ACME3 é 0,325 ÷ 1,62 = 20% da carteira. Se hoje ela está com 15%, está " +
                     "abaixo do alvo e pode receber parte do dinheiro do mês.",
             ),
             Entry(

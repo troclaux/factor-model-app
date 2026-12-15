@@ -38,7 +38,7 @@ object Glossary {
         Entry("Score", "The average of V, P, S and M (of those available)."),
         Entry(
             "Target weight",
-            "Each stock's score divided by the sum of the scores. Stocks losing money, with negative equity or without " +
+            "Each stock's score squared, divided by the sum of the squared scores, so higher scores get clearly more. Stocks losing money, with negative equity or without " +
                 "data get 0%: they are kept but get no new money.",
         ),
         Entry(
@@ -74,7 +74,7 @@ object Glossary {
         Entry("Nota", "A média de V, P, S e M (dos disponíveis)."),
         Entry(
             "Peso alvo",
-            "A nota de cada ação dividida pela soma das notas. Ações com prejuízo, patrimônio negativo ou sem dados ficam " +
+            "O quadrado da nota de cada ação dividido pela soma dos quadrados das notas, para as notas maiores receberem bem mais. Ações com prejuízo, patrimônio negativo ou sem dados ficam " +
                 "com 0%: são mantidas, mas não recebem dinheiro novo.",
         ),
         Entry(
