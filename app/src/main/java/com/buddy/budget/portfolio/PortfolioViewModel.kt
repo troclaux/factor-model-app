@@ -111,8 +111,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     var portfolioTab by mutableStateOf(0)
     /** Parameters or Results. */
     var capmTab by mutableStateOf(0)
-    /** This month's amount for the Factors tab, as typed; not saved, so it starts at zero each time the app opens. */
-    var monthlyInvestment by mutableStateOf("0")
+    /** This month's amount for the Factors tab, as typed; not saved, so it starts at R$ 1000 each time the app opens. */
+    var monthlyInvestment by mutableStateOf("1000")
     var factorPlan by mutableStateOf<FactorPlan?>(null)
         private set
     var factorPlannedAt by mutableStateOf<LocalDateTime?>(null)
