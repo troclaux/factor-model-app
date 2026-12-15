@@ -479,7 +479,7 @@ internal val portuguese: Map<String, String> = mapOf(
     "Fundamentus answered with HTTP %d." to "O Fundamentus respondeu com HTTP %d.",
     "The Fundamentus page changed: column \"%s\" is missing. Columns found: %s" to
         "A página do Fundamentus mudou: a coluna \"%s\" sumiu. Colunas encontradas: %s",
-    "Enter how much to invest this month." to "Informe quanto investir este mês.",
+    "Type how much to invest this month above to see what to buy." to "Informe acima quanto investir este mês para ver o que comprar.",
     "Enter My portfolio as share counts in Portfolio → Holdings." to "Informe Minha carteira em quantidade de ações em Carteira → Posições.",
     "Enter the shares you hold in Portfolio → Holdings, or import them." to
         "Informe as ações que você tem em Carteira → Posições, ou importe-as.",

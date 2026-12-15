@@ -446,10 +446,9 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     /** Scores the stocks you hold on the book's factors and splits this month's money into whole shares to buy. */
     fun calculateFactors() {
         val current = settings
-        val investment = parseNumber(current.monthlyInvestment)
+        val investment = factorInvestment(current)
         val holdings = factorHoldings(current)
         val validation = when {
-            investment == null || investment <= 0 -> tr("Enter how much to invest this month.")
             current.current.mode != InputMode.SHARES -> tr("Enter My portfolio as share counts in Portfolio → Holdings.")
             holdings.isEmpty() -> tr("Enter the shares you hold in Portfolio → Holdings, or import them.")
             else -> null
@@ -503,7 +502,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                         momentum = momentum - IBOVESPA,
                         indexMomentum = momentum[IBOVESPA],
                         latestPrices = closes.mapValues { (_, series) -> series.last().second },
-                        investment = investment!!,
+                        investment = investment,
                     )
                 }
                 plan.stocks.forEach { stock ->
@@ -532,12 +531,15 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     private fun factorHoldings(settings: PortfolioSettings) =
         settings.current.values.mapValues { (_, text) -> parseNumber(text) ?: 0.0 }.filterValues { it > 0 }
 
+    /** This month's amount; with none typed, the scores are still calculated, with nothing to buy. */
+    private fun factorInvestment(settings: PortfolioSettings) = parseNumber(settings.monthlyInvestment)?.coerceAtLeast(0.0) ?: 0.0
+
     /** Whether the shown factor result came from an earlier day or from different holdings or amount. */
     val factorPlanOutdated: Boolean
         get() {
             val plannedAt = factorPlannedAt ?: return false
             return plannedAt.toLocalDate() != LocalDate.now() ||
-                factorInputs != (factorHoldings(settings) to parseNumber(settings.monthlyInvestment))
+                factorInputs != (factorHoldings(settings) to factorInvestment(settings))
         }
 
     /** Recalculates when the result is from an earlier day, so the tab never shows old market data. */

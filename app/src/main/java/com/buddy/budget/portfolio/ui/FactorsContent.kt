@@ -169,7 +169,9 @@ private fun MissingMetricsCard(plan: FactorPlan, debug: FactorDebug) {
 private fun OrdersCard(plan: FactorPlan) {
     SectionCard(tr("Buy this month")) {
         val orders = plan.stocks.filter { it.sharesToBuy > 0 }
-        if (orders.isEmpty()) {
+        if (plan.investment == 0.0) {
+            Text(tr("Type how much to invest this month above to see what to buy."), style = MaterialTheme.typography.bodyMedium)
+        } else if (orders.isEmpty()) {
             Text(tr("Nothing to buy: the amount doesn't cover one share of a stock below its target."), style = MaterialTheme.typography.bodyMedium)
         } else {
             TableRow(listOf(tr("Asset"), tr("Shares"), tr("Price"), tr("Cost")), header = true)
