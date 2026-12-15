@@ -53,15 +53,13 @@ data class Movement(
     val noteLink: String? = null,
 )
 
-/** A stock as held now, or with nothing held; [orders] of them proven by a brokerage note. */
+/** A stock as held now, or with nothing held. */
 data class Position(
     val ticker: String,
     val company: String?,
     val shares: Double,
     val cost: Double,
     val average: Double?,
-    val orders: Int,
-    val proven: Int,
 )
 
 /** Cash received for a fraction sold at auction, and its gain or loss against the cost of the fraction. */

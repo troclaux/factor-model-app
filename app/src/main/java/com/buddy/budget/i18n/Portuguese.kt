@@ -647,8 +647,6 @@ internal val portuguese: Map<String, String> = mapOf(
     "assigned cost R$ %s per share" to "custo atribuído R$ %s por ação",
     "result R$ %s" to "resultado R$ %s",
     "average after %s" to "preço médio depois %s",
-    "proven by a brokerage note" to "comprovada por nota",
-    "not proven" to "não comprovada",
     "Purchase" to "Compra",
     "Sale" to "Venda",
     "Bonus shares" to "Bonificação",
@@ -681,9 +679,6 @@ internal val portuguese: Map<String, String> = mapOf(
     "Stop syncing" to "Parar de sincronizar",
     "Data for reference. The proof of the cost is the brokerage note. Confirm with an accountant or at the Receita Federal's NAF." to
         "Dados para consulta. A prova do custo é a nota de corretagem. Confirme com um contador ou no NAF da Receita Federal.",
-    "%d of %d orders proven by a brokerage note" to "%d de %d ordens comprovadas por nota",
-    "Orders not proven have no brokerage note on file: under audit their cost may count as zero (RIR/2018, art. 843 §3º, III)." to
-        "Ordens não comprovadas não têm nota de corretagem arquivada: em fiscalização o custo pode valer zero (RIR/2018, art. 843 §3º, III).",
     "fees R$ %s" to "taxas R$ %s",
     "cost R$ %s" to "custo R$ %s",
     "net R$ %s" to "líquido R$ %s",

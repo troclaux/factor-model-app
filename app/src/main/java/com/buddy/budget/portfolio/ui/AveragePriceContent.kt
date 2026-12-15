@@ -214,13 +214,6 @@ private fun LazyListScope.stockItems(ledger: Ledger, position: Position, today: 
     }
     item {
         SectionCard(tr("History")) {
-            if (movements.any { it.proven == false }) {
-                Text(
-                    tr("Orders not proven have no brokerage note on file: under audit their cost may count as zero (RIR/2018, art. 843 §3º, III)."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
             movements.asReversed().forEachIndexed { index, movement ->
                 if (index > 0) HorizontalDivider()
                 MovementRow(movement)
@@ -419,7 +412,6 @@ private fun StockCard(position: Position, onClick: () -> Unit) {
                 Text(position.ticker, style = MaterialTheme.typography.titleMedium)
                 Text(position.company ?: "—", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(holding(position), style = MaterialTheme.typography.bodySmall)
-                Text(provenCount(position), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             position.average?.let { Text(price(it), style = MaterialTheme.typography.titleMedium) }
         }
@@ -434,7 +426,6 @@ private fun StockHeader(position: Position, onBack: () -> Unit) {
             Text(position.ticker, style = MaterialTheme.typography.titleLarge)
             Text(position.company ?: "—", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(holding(position), style = MaterialTheme.typography.bodyMedium)
-            Text(provenCount(position), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         position.average?.let { average ->
             Column(horizontalAlignment = Alignment.End) {
@@ -444,8 +435,6 @@ private fun StockHeader(position: Position, onBack: () -> Unit) {
         }
     }
 }
-
-private fun provenCount(position: Position) = tr("%d of %d orders proven by a brokerage note").format(position.proven, position.orders)
 
 private fun holding(position: Position) =
     if (position.shares > 0) tr("%s shares · cost R$ %s").format(quantity(position.shares), money(position.cost))
@@ -475,13 +464,6 @@ private fun MovementRow(movement: Movement) {
         Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
         movement.document?.let { Text(tr("notice: %s").format(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         movement.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        movement.proven?.let { proven ->
-            Text(
-                tr(if (proven) "proven by a brokerage note" else "not proven"),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (proven) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-            )
-        }
         movement.noteLink?.let { link ->
             val opener = LocalUriHandler.current
             TextButton(onClick = { runCatching { opener.openUri(link) } }) { Text(tr("Open the brokerage note")) }

@@ -88,15 +88,11 @@ class LedgerRepository(private val file: File) {
                     database.rawQuery("PRAGMA foreign_keys = ON", null).use { it.moveToFirst() }
                     val movements = database.all(MOVEMENTS, ::movement)
                     val held = database.all(POSITIONS, ::position)
-                    val sold = database.all(ORDER_COUNTS) { cursor -> cursor.getString(0) to (cursor.getInt(1) to cursor.getInt(2)) }.toMap()
                     return Ledger(
                         movements = movements,
                         positions = held + movements.map { it.ticker to it.company }.distinct().filter { (ticker, _) -> held.none { it.ticker == ticker } }
                             .sortedBy { it.first }
-                            .map { (ticker, company) ->
-                                val (orders, proven) = sold[ticker] ?: (0 to 0)
-                                Position(ticker, company, 0.0, 0.0, null, orders, proven)
-                            },
+                            .map { (ticker, company) -> Position(ticker, company, 0.0, 0.0, null) },
                         updatedOn = database.first("SELECT executado_em FROM v_ultima_atualizacao") { it.getString(0) }?.let(::dateOf),
                         lastOrderOn = database.first("SELECT ultima_ordem FROM v_ultima_atualizacao") { it.getString(0) }?.let(::dateOf),
                         version = version,
@@ -157,10 +153,7 @@ class LedgerRepository(private val file: File) {
             ORDER BY m.seq"""
 
         private const val POSITIONS =
-            "SELECT ticker, razao_social, quantidade, custo_total, preco_medio, n_ordens, n_ordens_comprovadas FROM v_calc_posicao_atual ORDER BY ticker"
-
-        /** For stocks no longer held, which the view of current positions leaves out. */
-        private const val ORDER_COUNTS = "SELECT ticker, count(*), count(nota_id) FROM ordens GROUP BY ticker"
+            "SELECT ticker, razao_social, quantidade, custo_total, preco_medio FROM v_calc_posicao_atual ORDER BY ticker"
 
         private const val AUCTIONS =
             "SELECT ticker, data_leilao, quantidade, valor_recebido, custo_baixado, resultado FROM calc_alienacoes_fracao ORDER BY data_leilao"
@@ -213,7 +206,7 @@ class LedgerRepository(private val file: File) {
         }
 
         private fun position(cursor: Cursor) = Position(
-            cursor.getString(0), cursor.text(1), cursor.getDouble(2), cursor.getDouble(3), cursor.number(4), cursor.getInt(5), cursor.getInt(6),
+            cursor.getString(0), cursor.text(1), cursor.getDouble(2), cursor.getDouble(3), cursor.number(4),
         )
     }
 }

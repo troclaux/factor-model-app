@@ -93,7 +93,6 @@ class LedgerRepositoryTest {
         assertEquals(listOf("ABCD3", "EFGH3", "MNOP3", "IJKL3"), positions.map { it.ticker })
         assertEquals(59.6, positions[0].shares, 1e-6)
         assertEquals(4.7273, positions[0].average!!, 0.00005)
-        assertEquals(listOf(3 to 0, 5 to 0, 3 to 2, 2 to 0), positions.map { it.orders to it.proven })
         assertNull(positions[2].company)
         assertEquals(0.0, positions[3].shares, 0.0)
         assertNull(positions[3].average)

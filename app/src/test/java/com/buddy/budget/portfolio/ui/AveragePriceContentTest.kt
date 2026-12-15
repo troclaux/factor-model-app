@@ -90,7 +90,6 @@ class AveragePriceContentTest {
         compose.onNodeWithText("Dados para consulta. A prova do custo é a nota de corretagem. Confirme com um contador ou no NAF da Receita Federal.").assertIsDisplayed()
         compose.onNodeWithText("R$ 20,0000").assertIsDisplayed() // EFGH3, bought again after selling out.
         compose.onNodeWithText("59,60 ações · custo R$ 281,75").assertIsDisplayed()
-        compose.onNodeWithText("2 de 3 ordens comprovadas por nota").assertIsDisplayed()
         scrollTo("Sem posição hoje")
         compose.onNodeWithText("—").assertIsDisplayed() // MNOP3 has no company name.
         compose.onNodeWithText("Sem posição hoje").assertIsDisplayed()
@@ -99,12 +98,10 @@ class AveragePriceContentTest {
         scrollTo("ABCD3")
         compose.onNodeWithText("ABCD3").performClick()
         compose.onNodeWithText("R$ 4,7273").assertIsDisplayed()
-        compose.onNodeWithText("0 de 3 ordens comprovadas por nota").assertIsDisplayed()
         scrollTo("1:5")
         compose.onNode(hasText("1:5", substring = true)).assertIsDisplayed()
         compose.onNodeWithText("aviso: Aviso aos acionistas 1").assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("comprovada por nota").fetchSemanticsNodes().size)
-        assertEquals(3, compose.onAllNodesWithText("não comprovada").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("comprovada", substring = true)).fetchSemanticsNodes().size)
         compose.onNode(hasText("custo baixado R$ 236,36 · resultado R$ 63,64", substring = true)).assertIsDisplayed()
         shoot("detail")
 
@@ -133,12 +130,9 @@ class AveragePriceContentTest {
     fun showsTheFeesOfOrdersWithANoteAndTheDatabasesWarnings() {
         show(fixture())
         compose.onNodeWithText("MNOP3").performClick()
-        compose.onNodeWithText("2 de 3 ordens comprovadas por nota").assertIsDisplayed()
         scrollTo("taxas R$ 0,84")
         compose.onNode(hasText("taxas R$ 0,84 · custo R$ 600,84", substring = true)).assertIsDisplayed()
         compose.onNode(hasText("taxas R$ 0,56 · líquido R$ 399,44", substring = true)).assertIsDisplayed()
-        assertEquals(2, compose.onAllNodesWithText("comprovada por nota").fetchSemanticsNodes().size)
-        assertEquals(1, compose.onAllNodesWithText("não comprovada").fetchSemanticsNodes().size)
         assertEquals(2, compose.onAllNodesWithText("Abrir a nota de corretagem").fetchSemanticsNodes().size)
 
         back()
@@ -221,7 +215,7 @@ class AveragePriceContentTest {
         val day = LocalDate.of(2026, 1, 5)
         fun purchase(quantity: Double, price: Double) =
             Movement("ABCD3", null, day, MovementType.BUY, quantity, price, quantity * price, quantity * price, quantity, quantity * price, price, null, false, null, null)
-        show(Ledger(listOf(purchase(100.0, 20.0), purchase(7.0, 20.1)), listOf(Position("ABCD3", null, 107.0, 2140.7, 20.0, 2, 0)), day, day, 6))
+        show(Ledger(listOf(purchase(100.0, 20.0), purchase(7.0, 20.1)), listOf(Position("ABCD3", null, 107.0, 2140.7, 20.0)), day, day, 6))
         compose.onNodeWithText("ABCD3").performClick()
         compose.onNodeWithTag("averagePriceChart").performTouchInput { down(Offset(width * 0.3f, height * 0.5f)); moveTo(Offset(width * 0.5f, height * 0.5f)); moveTo(Offset(width * 0.6f, height * 0.5f)); up() }
         compose.onNodeWithText("05/01/2026\nR$ 20,00 por ação · quantidade 100\nR$ 20,10 por ação · quantidade 7").assertIsDisplayed()
