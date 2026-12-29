@@ -79,6 +79,10 @@ Factors applies the factor investing approach of *Your Complete Guide to Factor-
 - Track record: values your purchases in the imported `carteira.db`, from a date you pick, at today's prices with dividends (Yahoo adjusted closes), against the same money on the same days in the Ibovespa, at that day's close, split equally among the stocks you held, or split in proportion to them. Nothing is typed: the orders are only in that database. Shares sold later count as if you still had them. If Yahoo has no prices for a ticker, a warning names it and its money is valued at what was paid. Fundamentus has no history, so past months can't be replayed with the factor scores
 - Fundamentus was checked against CVM filings (ITR of 30/09/2026) for ten large stocks: equity, gross margin and ROE match. Its share counts include treasury shares and can lag cancellations, so market cap and P/VP can be a few percent high (e.g. VALE3); bank equity is the parent company's
 
+## To do
+
+- [ ] Warn about proventos before their data com, while there is still time to buy. B3's service lists them only afterwards, and so does Fundamentus, so this needs another source. First thing to look into: the notices to shareholders that companies file with CVM
+
 ## Backup
 
 The ⋮ menu on every section backs up all app data (budget defaults, history, this month's plan and portfolio settings) to a JSON file you can save anywhere, and restores it. Backups never include the Pluggy client secret.
