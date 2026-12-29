@@ -76,6 +76,7 @@ object Fundamentus {
                 equity = stockEquity,
                 marketCap = if (bookMultiple != 0.0) bookMultiple * stockEquity else null,
                 liquidity = number(liquidity),
+                priceToSales = salesMultiple.takeIf { it != 0.0 },
                 raw = headerTexts.zip(cells).toMap(),
             )
         }.toList().ifEmpty { throw IllegalStateException(tr("The Fundamentus page listed no stocks.")) }

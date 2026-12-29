@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.buddy.budget.portfolio.data.BancoCentral
+import com.buddy.budget.portfolio.data.Cvm
 import com.buddy.budget.portfolio.data.DownloadException
 import com.buddy.budget.portfolio.data.DriveAuthorization
 import com.buddy.budget.portfolio.data.DriveLink
@@ -43,6 +44,7 @@ import com.buddy.budget.portfolio.model.parseDate
 import com.buddy.budget.portfolio.model.parseNumber
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -69,6 +71,7 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     private val driveLinkRepository = DriveLinkRepository(File(application.noBackupFilesDir, "drive_link.json"))
     private val driveAuthorization by lazy { DriveAuthorization(application) }
     private val googleDrive = GoogleDrive()
+    private val cvm = Cvm(File(application.cacheDir, "cvm"))
     private val lastAnalysisRepository = LastAnalysisRepository(File(application.filesDir, "last_analysis.json"))
 
     var settings by mutableStateOf(repository.load())
@@ -139,6 +142,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     /** Latest close, and its day, of the stocks in carteira.db, by ticker as the database names it. */
     var ledgerPrices by mutableStateOf<Map<String, Pair<LocalDate, Double>>>(emptyMap())
         private set
+    /** Comparing the shown factor result with the companies' filings. */
+    private var filingsJob: Job? = null
     /** The holdings and amount the shown factor result was calculated with. */
     private var factorInputs by mutableStateOf<Pair<Map<String, Double>, Double?>?>(null)
 
@@ -518,10 +523,12 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
                 Log.i(TAG, "Factors: spent ${plan.spent} of ${plan.investment} against ${plan.marketSize} liquid stocks")
+                filingsJob?.cancel()
                 factorPlannedAt = LocalDateTime.now().withNano(0)
                 factorPlan = plan
                 factorDebug = FactorDebug(factorPlannedAt!!, market.size, fundamentusMillis, yahooMillis, closes, priceErrors)
                 factorInputs = holdings to investment
+                filingsJob = checkFilings(plan)
             } catch (exception: Exception) {
                 Log.e(TAG, "Factor calculation failed: holdings=${holdings.keys}, investment=$investment", exception)
                 if (exception is DownloadException) downloadFailure = exception.message
@@ -530,6 +537,15 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 calculatingFactors = false
             }
         }
+    }
+
+    /** Runs after the orders are shown, which it never changes: it only adds warnings, or why there was nothing to compare. */
+    private fun checkFilings(plan: FactorPlan) = viewModelScope.launch {
+        val start = System.currentTimeMillis()
+        val stocks = plan.stocks.mapNotNull { stock -> stock.fundamentals?.let { stock.ticker to it } }.toMap()
+        val results = cvm.check(stocks, LocalDate.now())
+        Log.i(TAG, "Factors: CVM filings compared in ${System.currentTimeMillis() - start} ms: $results")
+        factorDebug = factorDebug?.copy(filings = results)
     }
 
     /** Share counts above zero from My portfolio. */

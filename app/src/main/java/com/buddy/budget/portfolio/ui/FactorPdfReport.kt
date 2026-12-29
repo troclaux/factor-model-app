@@ -6,6 +6,7 @@ import com.buddy.budget.pdf.PdfWriter
 import com.buddy.budget.portfolio.model.FactorDebug
 import com.buddy.budget.portfolio.model.FactorPlan
 import com.buddy.budget.portfolio.model.FactorReport
+import com.buddy.budget.portfolio.model.FilingReport
 import com.buddy.budget.portfolio.model.Glossary
 import com.buddy.budget.portfolio.model.Metric
 import com.buddy.budget.portfolio.model.MissingMetrics
@@ -33,6 +34,7 @@ class FactorPdfReport(
         )
         summary()
         missingMetrics()
+        filings()
         orders()
         scores()
         ratios()
@@ -65,6 +67,12 @@ class FactorPdfReport(
         section(tr("Metrics that could not be obtained"))
         missing.forEach { paragraph("•  ${it.text}", color = ERROR) }
         paragraph(FactorReport.zeroNote())
+    }
+
+    private fun filings() {
+        section(FilingReport.title())
+        FilingReport.warnings(debug.filings).forEach { paragraph("•  $it", color = ERROR) }
+        FilingReport.notes(debug.filings).forEach { paragraph(it) }
     }
 
     private fun orders() {

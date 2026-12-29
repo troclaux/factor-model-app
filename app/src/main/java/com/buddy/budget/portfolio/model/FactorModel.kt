@@ -20,6 +20,8 @@ data class StockFundamentals(
     val marketCap: Double?,
     /** Average daily traded value over the last two months, in R$. */
     val liquidity: Double,
+    /** Market cap / revenue of the last 12 months; null when Fundamentus has no revenue (some banks). */
+    val priceToSales: Double? = null,
     /** The source's row as shown on its page, by column name, to see what a missing or odd ratio came from. */
     val raw: Map<String, String> = emptyMap(),
 )
@@ -36,6 +38,8 @@ data class FactorDebug(
     val closes: Map<String, List<Pair<java.time.LocalDate, Double>>>,
     /** Tickers whose prices could not be fetched, with the error. */
     val priceErrors: Map<String, String>,
+    /** Fundamentus' figures against the companies' own filings; null while that is still running. */
+    val filings: FilingResults? = null,
 )
 
 enum class FactorGroup { VALUE, PROFITABILITY, SIZE }

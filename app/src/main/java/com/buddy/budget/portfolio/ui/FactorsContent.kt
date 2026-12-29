@@ -51,6 +51,7 @@ import com.buddy.budget.portfolio.model.FactorPlan
 import com.buddy.budget.portfolio.model.FactorReport
 import com.buddy.budget.portfolio.model.FactorStatus
 import com.buddy.budget.portfolio.model.Glossary
+import com.buddy.budget.portfolio.model.FilingReport
 import com.buddy.budget.portfolio.model.MissingMetrics
 import com.buddy.budget.portfolio.model.percent
 import com.buddy.budget.portfolio.model.shareCount
@@ -88,6 +89,7 @@ fun FactorsContent(viewModel: PortfolioViewModel, modifier: Modifier) {
             }
             viewModel.factorDebug?.let { debug ->
                 if (MissingMetrics.of(plan, debug).isNotEmpty()) item { MissingMetricsCard(plan, debug) }
+                item { FilingsCard(debug) }
                 item { FactorReportActions(plan, debug) }
             }
             item { OrdersCard(plan) }
@@ -161,6 +163,20 @@ private fun MissingMetricsCard(plan: FactorPlan, debug: FactorDebug) {
         ) {
             Icon(Icons.Default.ContentCopy, contentDescription = null, Modifier.size(18.dp))
             Text(tr("Copy error details"), Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** Fundamentus' figures that disagree with what the companies filed with CVM. */
+@Composable
+private fun FilingsCard(debug: FactorDebug) {
+    SectionCard(FilingReport.title()) {
+        val filings = debug.filings
+        FilingReport.warnings(filings).forEach { warning ->
+            Text("• $warning", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
+        FilingReport.notes(filings).forEach { note ->
+            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

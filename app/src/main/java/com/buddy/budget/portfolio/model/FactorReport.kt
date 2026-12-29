@@ -44,6 +44,11 @@ object FactorReport {
             }
         }
 
+        section(FilingReport.title()) {
+            FilingReport.warnings(debug.filings).forEach { appendLine("- $it") }
+            FilingReport.notes(debug.filings).forEach { appendLine(it) }
+        }
+
         section(tr("Buy this month")) {
             val orders = plan.stocks.filter { it.sharesToBuy > 0 }
             if (orders.isEmpty()) appendLine(tr("Nothing to buy: the amount doesn't cover one share of a stock below its target."))
