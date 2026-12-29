@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.buddy.budget.portfolio.data.B3Proventos
 import com.buddy.budget.portfolio.data.BancoCentral
 import com.buddy.budget.portfolio.data.Cvm
 import com.buddy.budget.portfolio.data.DownloadException
@@ -23,11 +24,13 @@ import com.buddy.budget.portfolio.data.LastAnalysisRepository
 import com.buddy.budget.portfolio.data.LedgerRepository
 import com.buddy.budget.portfolio.data.Pluggy
 import com.buddy.budget.portfolio.data.PriceTable
+import com.buddy.budget.portfolio.data.ProventoLogRepository
 import com.buddy.budget.portfolio.data.SettingsRepository
 import com.buddy.budget.portfolio.data.YahooFinance
 import com.buddy.budget.portfolio.data.describe
 import com.buddy.budget.portfolio.model.Analysis
 import com.buddy.budget.portfolio.model.AnalysisResult
+import com.buddy.budget.portfolio.model.B3Ticker
 import com.buddy.budget.portfolio.model.FactorBacktest
 import com.buddy.budget.portfolio.model.FactorComparison
 import com.buddy.budget.portfolio.model.FactorDebug
@@ -40,6 +43,7 @@ import com.buddy.budget.portfolio.model.MovementType
 import com.buddy.budget.portfolio.model.PeriodMode
 import com.buddy.budget.portfolio.model.PortfolioInput
 import com.buddy.budget.portfolio.model.PortfolioSettings
+import com.buddy.budget.portfolio.model.ProventoLog
 import com.buddy.budget.portfolio.model.parseDate
 import com.buddy.budget.portfolio.model.parseNumber
 import kotlinx.coroutines.CancellationException
@@ -72,6 +76,9 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     private val driveAuthorization by lazy { DriveAuthorization(application) }
     private val googleDrive = GoogleDrive()
     private val cvm = Cvm(File(application.cacheDir, "cvm"))
+    private val b3Proventos = B3Proventos()
+    // Names the stocks held, so it stays on this phone as well.
+    private val proventoLogRepository = ProventoLogRepository(File(application.noBackupFilesDir, "proventos.json"))
     private val lastAnalysisRepository = LastAnalysisRepository(File(application.filesDir, "last_analysis.json"))
 
     var settings by mutableStateOf(repository.load())
@@ -139,6 +146,11 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
         private set
     /** When prices were last tried, even if that failed, so a failure is not retried in a loop. */
     private var holdingsTriedOn: LocalDate? = null
+    /** Proventos of the stocks held, and the warnings not yet marked as seen. */
+    var proventoLog by mutableStateOf(proventoLogRepository.load())
+        private set
+    var checkingProventos by mutableStateOf(false)
+        private set
     /** Latest close, and its day, of the stocks in carteira.db, by ticker as the database names it. */
     var ledgerPrices by mutableStateOf<Map<String, Pair<LocalDate, Double>>>(emptyMap())
         private set
@@ -615,6 +627,39 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
                 refreshingHoldings = false
             }
         }
+    }
+
+    /** The stocks in My portfolio, entered as share counts or as weights. */
+    val proventoTickers: Set<String> get() = factorHoldings(settings).keys
+
+    /** Checks the proventos when the last check is hours old or a stock was added since. */
+    fun checkProventosIfDue() {
+        if (proventoLog.isDue(proventoTickers, LocalDateTime.now())) checkProventos()
+    }
+
+    /** Asks B3 for the proventos of the stocks held and warns about the ones that are new or changed since the last check. */
+    fun checkProventos() {
+        val tickers = proventoTickers
+        val issuers = tickers.mapNotNull { B3Ticker.parse(it)?.issuer }
+        if (checkingProventos || issuers.isEmpty()) return
+        checkingProventos = true
+        viewModelScope.launch {
+            try {
+                val check = b3Proventos.fetch(issuers)
+                check.forEach { (issuer, outcome) -> outcome.onFailure { Log.w(TAG, "Proventos: could not check $issuer", it) } }
+                keepProventos(proventoLog.after(check, tickers, LocalDateTime.now().withNano(0)))
+            } finally {
+                checkingProventos = false
+            }
+        }
+    }
+
+    fun markProventosSeen() = keepProventos(proventoLog.copy(warnings = emptyList()))
+
+    private fun keepProventos(log: ProventoLog) {
+        proventoLog = log
+        // Losing the file only means the next check has nothing to compare with.
+        runCatching { proventoLogRepository.save(log) }.onFailure { Log.w(TAG, "Could not save the proventos", it) }
     }
 
     /** Downloads the latest price of every stock in carteira.db. A stock whose price fails keeps its earlier one. */

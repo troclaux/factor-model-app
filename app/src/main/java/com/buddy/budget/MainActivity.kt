@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -37,10 +39,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BuddyTheme {
-                // Every time the app is opened or comes back, so the orders are the newest.
+                // Every time the app is opened or comes back, so the orders and proventos are the newest.
                 val portfolioViewModel: PortfolioViewModel = viewModel()
                 LifecycleStartEffect(portfolioViewModel) {
                     portfolioViewModel.syncLedger()
+                    portfolioViewModel.checkProventosIfDue()
                     onStopOrDispose { }
                 }
                 var selectedScreen by rememberSaveable { mutableIntStateOf(0) }
@@ -57,7 +60,10 @@ class MainActivity : ComponentActivity() {
                                 NavigationBarItem(
                                     selected = selectedScreen == index + 1,
                                     onClick = { selectedScreen = index + 1 },
-                                    icon = { Icon(section.icon, contentDescription = null) },
+                                    icon = {
+                                        val warnings = if (section == PortfolioSection.PORTFOLIO) portfolioViewModel.proventoLog.warnings.size else 0
+                                        BadgedBox(badge = { if (warnings > 0) Badge { Text("$warnings") } }) { Icon(section.icon, contentDescription = null) }
+                                    },
                                     label = { Text(section.title) }
                                 )
                             }

@@ -76,11 +76,16 @@ fun OverviewContent(viewModel: PortfolioViewModel, modifier: Modifier) {
     val holdings = viewModel.heldShares
     val scroll = rememberScrollState()
     LaunchedEffect(holdings.keys, viewModel.refreshingHoldings) { viewModel.refreshHoldingsIfNeeded() }
+    LaunchedEffect(viewModel.proventoTickers) { viewModel.checkProventosIfDue() }
 
     Column(
         modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val proventoTickers = viewModel.proventoTickers
+        if (proventoTickers.isNotEmpty()) {
+            ProventosCard(viewModel.proventoLog, proventoTickers, viewModel.checkingProventos, viewModel::checkProventos, viewModel::markProventosSeen)
+        }
         if (holdings.isEmpty()) {
             Text(
                 if (viewModel.settings.current.mode != InputMode.SHARES) tr("Enter My portfolio as share counts in Portfolio → Holdings.")
